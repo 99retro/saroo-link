@@ -60,9 +60,12 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov.l	@r1, r0
 	add	#1, r0
 	mov.l	r0, @r1
-	and	#63, r0		! every 64th call (and the first), walk VDP1's command list
-	cmp/eq	#1, r0
-	bf	0f
+	and	#63, r0		! every 64th call (and the first), walk VDP1's command list, while probes are asked
+	cmp/eq	#1, r0		! for (stats +12, set through the bridge): one walks ~1600 commands and holds the game
+	bf	0f		! up for a good part of a second
+	mov.l	@(12, r1), r0
+	tst	r0, r0
+	bt	0f
 	sts.l	pr, @-r15
 	bsr	probe
 	nop
@@ -304,7 +307,7 @@ fill:				! r7 longs of r0 at r5
 .stats:		.long stats + THROUGH
 
 probe:				! read only: VDP1's command list as the game left it, to find where a box of ours could
-	mov.l	.stats3, r1	! hang off it. stats +12 probes, +16 the END's offset (-1: none in LIM commands), +20
+	mov.l	.stats3, r1	! hang off it. stats +12 probes still asked for, +16 the END's offset (-1: none in LIM commands), +20
 	mov.l	r15, @(32, r1)	! commands walked, +24 the highest command offset, +28 the highest end of a drawn
 	mov.l	r4, @-r15	! sprite's texture, +32 the game's stack at the last probe, +36 one byte for each 4 KB
 	mov.l	r5, @-r15	! of VRAM, set where the list, a texture, a colour table or a Gouraud table lies (all
@@ -431,7 +434,7 @@ probe:				! read only: VDP1's command list as the game left it, to find where a 
 	add	#32, r9
 12:	mov.l	.stats3, r1
 	mov.l	@(12, r1), r0
-	add	#1, r0
+	add	#-1, r0
 	mov.l	r0, @(12, r1)
 	mov.l	r3, @(16, r1)
 	mov.l	r7, @(20, r1)

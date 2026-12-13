@@ -50,6 +50,7 @@ _start:
 	put	0x25c00088, 0x0a000101		! its texture at 0x5000 is not drawn
 	put	0x25c00040, 0x10040020		! assign 0x100
 	put	0x25c00100, 0x80000000		! END
+	put	stats+12, 1			! one probe asked for
 	put	data, 0x9421833f		! navy, gold
 	put	data+4, 0xffff0000		! text row 0 in white
 	put	data+0x48, 0x8000801f		! palette 0 black, 1 red
@@ -98,7 +99,7 @@ _start:
 .good:
 	expect	1, BASE, 0			! nothing painted, and the next end of frame will paint
 	expect	2, state+4, 0
-	expect	45, stats+12, 1			! the probe ran once, on the first call
+	expect	45, stats+12, 0			! the probe ran once, on the first call
 	expect	46, stats+16, 0x100		! END there
 	expect	47, stats+20, 5
 	expect	48, stats+24, 0x100

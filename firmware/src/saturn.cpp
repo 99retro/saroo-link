@@ -14,7 +14,7 @@
 
 static const uint32_t CONTROL_MCU = 0x61F20000, CONTROL_SS = 0x02F20000, VPAD = CONTROL_SS + 0x40, BUTTONS = CONTROL_MCU + 0x100, VCALLS = CONTROL_MCU + 0x104;
 static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
-static const uint32_t AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
+static const uint32_t AGENT_RUNNING = 0x61F00438, AGENT_ENDS = 0x61F0044C, AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
 static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
 // ssfirm v0.9's menus in the SDRAM (MENU_DESC: num +0, current +4, handle +0x4CC). The SH-2's cache writes
 // through, so what the menu writes is there to read: every step is checked, nothing is pressed blind.
@@ -217,6 +217,19 @@ static void watch() {
     uint32_t a, v;
     if (!cart_ready || !rd32(AGENT_CALLS, a) || !rd32(VCALLS, v)) return;
     if (a != calls || v != vcalls) {  // alive: in a game (agent) or in the menu (its controller)
+        // A deferral cut off by a freeze leaves the agent's RUNNING set, and a RESET does not reboot the MCU that
+        // would clear it: then no RA copy and no pop-up ever run again. A real run lasts milliseconds, so RUNNING
+        // still set with ENDS unmoved across two looks 5 s apart, the game alive, is that.
+        static uint32_t ends, stuck;
+        uint32_t r, e;
+        if (a != calls && rd32(AGENT_RUNNING, r) && rd32(AGENT_ENDS, e)) {
+            if (r && e == ends && ++stuck >= 2) logf("saturn: the agent's RUNNING was stuck, cleared"), wr32(AGENT_RUNNING, 0), stuck = 0;
+            else if (!r || e != ends) stuck = 0;
+            ends = e;
+        }
+        static bool in_game;
+        if (in_game && a == calls) logf("saturn: the game left for the SAROO's menu");  // ponytail: logged only, a RESET to pick another game looks the same
+        in_game = a != calls;
         calls = a, vcalls = v, still_since = millis();
         if (presses) {
             logf("saturn: back after the RESET button");
