@@ -146,8 +146,11 @@ static void cmd_snap(uint32_t len, uint32_t ms) {
   for (uint32_t i = 0; i < 0x1000 && be32(SS(A_LIST) + i + 4); i += 8) total += be32(SS(A_LIST) + i + 4);
   if (total > 0x1000) return mon_puts("err: list over 4 KB\r\n");
   put32(SS(A_REQ), done + 1);
-  while (be32(SS(A_DONE)) != done + 1 && mon_ms() - t < ms) {  // busy: the answer comes within a video field
-  }
+  // Waits a tick between looks. A tight loop of reads here (as before 13/12/2026) kept the SDRAM busy for up to a
+  // video field ten times a second while the agent copied into it from inside the game's interrupt, which
+  // stretches that interrupt: the suspect for Daytona USA freezing after minutes with RetroAchievements on.
+  // ponytail: the answer comes up to one 10 ms tick late; fine at the Link's ten snapshots a second.
+  while (be32(SS(A_DONE)) != done + 1 && mon_ms() - t < ms) s_osDelay(1);
   if (be32(SS(A_DONE)) != done + 1) put32(SS(A_REQ), be32(SS(A_DONE))), len = 0;
   snprintf(b, sizeof b, "DUMP %lu\n", len);
   mon_puts(b);
