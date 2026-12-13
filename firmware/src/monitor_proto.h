@@ -100,9 +100,9 @@ bool cart_net(uint8_t lines, const uint8_t *out, size_t n, size_t &taken, uint8_
 // truncates the file when it opens it: a transfer that dies half way leaves a short file, so keep a copy of
 // anything that matters before writing over it. False when the card refused, source gave up, or what landed
 // is not what was sent (CRC-32).
-bool cart_store(const String &path, uint32_t length, bool (*source)(uint8_t *, uint32_t, void *), void *ctx) {
+static bool store(const String &line, uint32_t length, bool (*source)(uint8_t *, uint32_t, void *), void *ctx) {
     static uint8_t chunk[1024];
-    String line = "fput " + String(length, HEX) + " " + path + "\r", answer;
+    String answer;
     if (!put((const uint8_t *)line.c_str(), line.length())) return false;
     for (String seen; seen.indexOf("FPUT\n") < 0;) {  // "FPUT\n" and we send; a prompt first means it refused
         uint8_t c;
@@ -124,6 +124,14 @@ bool cart_store(const String &path, uint32_t length, bool (*source)(uint8_t *, u
     char want[32];
     snprintf(want, sizeof want, "crc %08lx err 0", (unsigned long)~crc);
     return until(PROMPT, &answer, 30000) && answer.indexOf(want) >= 0;
+}
+
+bool cart_store(const String &path, uint32_t length, bool (*source)(uint8_t *, uint32_t, void *), void *ctx) {
+    return store("fput " + String(length, HEX) + " " + path + "\r", length, source, ctx);
+}
+
+bool cart_patch(const String &path, uint32_t offset, uint32_t length, bool (*source)(uint8_t *, uint32_t, void *), void *ctx) {
+    return store("fwrite " + String(offset, HEX) + " " + String(length, HEX) + " " + path + "\r", length, source, ctx);
 }
 
 // A whole file of the SD card, handed to sink a piece at a time. False when there is no such file or sink gave up.

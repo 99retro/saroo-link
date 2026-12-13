@@ -26,7 +26,30 @@
 #define s_osThreadNew STOCK(0x9ac4, void *, void (*)(void *), void *, const void *)
 #define s_osDelay     STOCK(0x8f44, int, uint32_t)
 #define FIL_SIZE(fp)  (((uint32_t *)(fp))[4])  // FIL.obj.objsize, low word
-#define LOCKED(call)  ({ s_fs_lock(); r = (call); s_fs_unlock(); r; })  // FatFs here is not reentrant
+
+// FatFs in the stock app is not reentrant, and worse: one long-name buffer and one sector window for every caller.
+// Its CD reader takes the stock file lock; its Saturn command thread (sirq_task: the menu's lists, opening a game)
+// does not, so a file call of ours in the middle of one of its lookups made the menu open the wrong file ("Erro ao
+// inicializar o jogo! 65531" on the console, 13/12/2026). Each call of ours therefore runs only while that thread
+// sleeps on its semaphore, with the interrupt that wakes it (EXTI1, the FPGA's request line) held back in the NVIC:
+// a Saturn command that arrives meanwhile stays pending and is served when the call ends. Then the stock lock.
+// Stock v0.9: sem_wait_irq at 0x2000ce88 (EXTI1_IRQHandler, 0x806). RTX5 semaphore: +8 first waiter, +12 tokens.
+// ponytail: one call can hold a command back for as long as the card takes (a 4 KB write: tens of ms). Fine for
+// the menu; a game mid-play is better left alone, which is the Link's side of the bargain (cart_files_ok).
+#define SEM_WAIT_IRQ (*(volatile uint32_t **)0x2000ce88)
+static uint32_t gate_waits, gate_refusals;
+static int gate(void) {
+  for (int tries = 0; tries < 300; tries++) {  // 3 s of 10 ms ticks
+    NVIC_DisableIRQ(EXTI1_IRQn);
+    if (SEM_WAIT_IRQ[2] && !(uint16_t)SEM_WAIT_IRQ[3]) return s_fs_lock(), 1;
+    NVIC_EnableIRQ(EXTI1_IRQn);
+    gate_waits++;
+    s_osDelay(1);
+  }
+  gate_refusals++;
+  return 0;
+}
+#define LOCKED(call)  ({ r = 98; if (gate()) { r = (call); s_fs_unlock(); NVIC_EnableIRQ(EXTI1_IRQn); } r; })
 
 extern uint32_t _sbss, _ebss;
 #define CRUMB ((volatile uint32_t *)0x3800b000)  // [0],[1] hook; [2] init stage; [3] interrupts served. Survives reset.
@@ -157,10 +180,15 @@ void mon_info_more(void) {
              be32(SS(A_DONE)));
   else snprintf(b, sizeof b, "agent : not in place (literal %08lx)\r\n", be32(SS(SS_LITERAL)));
   mon_puts(b);
+  snprintf(b, sizeof b, "gate  : waited %lu, refused %lu\r\n", gate_waits, gate_refusals);
+  mon_puts(b);
 }
 
 // snap <len> [ms] (see cmd_snap) / tv <text> (see cmd_tv) / net <ctl> [hex] (see cmd_net)
 // fput <len> <path> (raw bytes follow "FPUT") / fget <path> / fread <off> <len> <path> (both answer like dump)
+// fwrite <off> <len> <path>: like fput, but into the file as it is (made if missing, never cut short). The stock app
+// keeps SS_SAVE.BIN and SS_MEMS.BIN open for good: written in place they keep their clusters and its handles stay
+// true; a new file under the same name (fput) would leave it writing into clusters that are no longer the file's.
 // ls <dir> / frm <path> / reboot
 int mon_cmd(char *l) {
   // The stock firmware fills these as structures and by DMA: on a word boundary, wherever the linker puts
@@ -203,8 +231,15 @@ int mon_cmd(char *l) {
     LOCKED(s_f_closedir(fil));
     return 1;
   }
-  if (sscanf(l, "fput %lx %n", &n, &at) == 1 && at) {
-    if (LOCKED(s_f_open(fil, l + at, 0x0a))) goto err;  // FA_WRITE | FA_CREATE_ALWAYS
+  off = ~0u;
+  if ((sscanf(l, "fput %lx %n", &n, &at) == 1 || sscanf(l, "fwrite %lx %lx %n", &off, &n, &at) == 2) && at) {
+    if (LOCKED(s_f_open(fil, l + at, off == ~0u ? 0x0a : 0x12))) goto err;  // FA_WRITE | FA_CREATE_ALWAYS / FA_OPEN_ALWAYS
+    if (off != ~0u && LOCKED(s_f_lseek(fil, off))) {
+      int e = r;
+      LOCKED(s_f_close(fil));
+      r = e;
+      goto err;
+    }
     mon_puts("FPUT\n");
     for (uint32_t got = 0, t = mon_ms(); n && !r;) {
       mon_pump();

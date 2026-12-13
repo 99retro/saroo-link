@@ -42,7 +42,7 @@ static int32_t ask(const String &md5) {
 static void scan() {
     String listing, name;
     std::vector<Game> found;
-    if (!cart_take(5000)) return;
+    if (!cart_files_ok() || !cart_take(5000)) return;
     bool ok = cart_cmd(String("ls ") + GAMES_DIR, &listing, 3000);
     cart_give();
     if (!ok) return;
@@ -51,6 +51,7 @@ static void scan() {
         if (!dir) continue;
         uint8_t header[512];
         Game game = {name, "", "", 0, false};
+        if (!cart_files_ok()) return;  // a game was started meanwhile: the list as it was stays, the next menu scans again
         if (!cart_take(5000)) return;  // one game at a time: the monitor is lent to others in between
         bool disc = game_header(String(GAMES_DIR) + "/" + name, header);
         cart_give();
@@ -93,7 +94,7 @@ static void scan() {
         games[i].set = found[i].id > 0 && (!answered || official.indexOf(String("\"") + found[i].id + "\":") >= 0);
     xSemaphoreGive(lock);
     scanning = false;
-    File file = LittleFS.open("/games.json", "w");  // for the next boot: the card is only read once a game runs
+    File file = LittleFS.open("/games.json", "w");  // for the next boot, until its own scan is done
     file.print(games_json());
     file.close();
 }
