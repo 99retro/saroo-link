@@ -268,8 +268,11 @@ static void config_put() {
     if (!cart_take(5000)) return refuse(503, TAKEN);
     uint32_t bytes = 0;
     File keep = LittleFS.open("/cfg/reading", "w");
-    bool had = keep && cart_file(CONFIG, file_write, &keep, bytes) && keep.size() == bytes;
-    keep.close();
+    bool had = keep && cart_file(CONFIG, file_write, &keep, bytes);
+    keep.close();  // size() of a file still open for writing reads 0 on LittleFS: count only after it is closed
+    File kept = LittleFS.open("/cfg/reading", "r");
+    had = had && kept && kept.size() == bytes;
+    kept.close();
     if (!had && !web->hasArg("new")) {  // new: the page saw that the card has none
         cart_give();
         return refuse(500, "could not read the file as it is now, so nothing was written");
