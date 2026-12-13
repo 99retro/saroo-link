@@ -15,10 +15,12 @@
 ! SDRAM ~4.6 us. So every write here is 32 bits (two pixels) and the cartridge is read as little as possible:
 ! 362 longs and 4800 writes a frame, about 3 ms. A copy loop of 2240 cartridge longs plus as many writes ran
 ! past a whole frame inside the interrupt and froze the game: keep the reads few.
-! It paints only from a level-15 interrupt (VBlank-in), never from VBlank-out (14): there VBlank-in came in
-! under the paint, so the game's VBlank-in handler ran before its own VBlank-out handler of that frame had
-! started (the agent runs the hook before the game's handler), the measured paint took the game's handler too
-! (165 lines), and Daytona froze after 4 paints (13/12/2026).
+! The paint itself never runs inside the interrupt: Daytona froze after a few paints done there, whether from
+! VBlank-out or VBlank-in (13/12/2026), as it did with a long measuring loop. From the VBlank-in trampoline,
+! with main code interrupted (IMASK 0), the hook puts `deferred` in place of the interrupted PC on the stack;
+! the game's handler runs as always and its rte lands in `deferred`, which paints with every interrupt free to
+! come in, then goes back with its own rte to where the game was. The game lends a few ms of its main loop.
+! ponytail: only games whose VBlank-in goes through the agent's trampoline (SYS_SETUINT) get the box.
 ! ponytail: only the plain 16-bit frame buffer (TVM 0) and normal resolution; other modes get neither box nor
 ! window. The window controls cannot be read back (VDP2 registers are write-only), so closing writes 0: a game
 ! that set its own windows once and never again loses them; one that rewrites them every frame does not.
@@ -86,16 +88,11 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov	#2, r0		! RBG0; the sprite layer (high byte) untouched
 	mov.w	r0, @(20, r3)
 
-	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr traps
-	mov.l	.sr, r0
-	mov.l	@r0, r0
-	.else
-	stc	sr, r0
-	.endif
-	shlr2	r0
-	shlr2	r0
-	and	#15, r0
-	cmp/eq	#15, r0		! VBlank-in only (level 15): see the top
+	mov.l	@(16, r15), r0	! the agent's saved r0: GAME40 (36) from the VBlank-in trampoline only
+	cmp/eq	#36, r0
+	bf	9f
+	mov.l	@(36, r15), r0	! the interrupted code's SR: only main code (IMASK 0) lends its time
+	tst	#0xf0, r0
 	bf	9f
 	mov.l	@(8, r1), r0	! painting already, below this interrupt
 	tst	r0, r0
@@ -110,9 +107,12 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	tst	r0, r0
 	bf	9f
 	mov	#1, r0
-	mov.l	r0, @(8, r1)
-	bra	paint
-	mov.l	r0, @(12, r1)
+	mov.l	r0, @(8, r1)	! painting
+	mov.l	r0, @(12, r1)	! this frame painted
+	mov.l	@(32, r15), r0	! the interrupted PC, under the trampoline's and the agent's saves
+	mov.l	r0, @(4, r1)
+	mov.l	.deferred, r0
+	mov.l	r0, @(32, r15)	! the game's rte comes back into `deferred`
 9:	rts
 	nop
 
@@ -122,10 +122,8 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 .closing:	.long closing + THROUGH
 .wex:		.word (X + W - 1) * 2
 .wctl:		.word 0x0202
-	.ifdef FAKE_SR
 	.balign 4
-.sr:		.long fake_sr
-	.endif
+.deferred:	.long deferred
 
 paint:
 	mov.l	r4, @-r15
@@ -140,11 +138,6 @@ paint:
 	mov.l	r13, @-r15
 	mov.l	r14, @-r15
 	sts.l	pr, @-r15
-	mov.l	.stats, r2	! stats: the line the paint starts on
-	mov.l	.vdp2, r3
-	mov.w	@(2, r3), r0	! reading EXTEN latches the counters
-	mov.w	@(10, r3), r0	! VCNT: two per line
-	mov.l	r0, @r2
 	add	#-32, r15	! the badge's palette, copied where reading it costs nothing
 	mov.l	.dat, r10	! data: +0 navy, gold
 	mov	r10, r2
@@ -267,11 +260,7 @@ next:	mov.w	.skip, r0
 0:
 
 	add	#32, r15
-	mov.l	.stats, r2	! the line it ends on, and one more paint done
-	mov.l	.vdp2, r3
-	mov.w	@(2, r3), r0
-	mov.w	@(10, r3), r0
-	mov.l	r0, @(4, r2)
+	mov.l	.stats, r2	! one more paint done
 	mov.l	@(8, r2), r0
 	add	#1, r0
 	mov.l	r0, @(8, r2)
@@ -287,10 +276,8 @@ next:	mov.w	.skip, r0
 	mov.l	@r15+, r6
 	mov.l	@r15+, r5
 	mov.l	@r15+, r4
-	mov.l	.closing2, r1
-	mov	#0, r0
 	rts
-	mov.l	r0, @(8, r1)
+	nop
 
 fill:				! r7 longs of r0 at r5
 	mov.l	r0, @r5
@@ -300,6 +287,45 @@ fill:				! r7 longs of r0 at r5
 	rts
 	nop
 
+deferred:			! entered by the game's own rte, in the main code the interrupt stopped, at its level
+	add	#-8, r15	! room for our own rte: PC, SR
+	mov.l	r0, @-r15
+	mov.l	r1, @-r15
+	mov.l	r2, @-r15
+	mov.l	r3, @-r15
+	sts.l	pr, @-r15
+	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr and rte trap
+	mov	#0, r0
+	.else
+	stc	sr, r0		! the interrupted code's SR, as the game's rte gave it back
+	.endif
+	mov.l	r0, @(24, r15)
+	mov.l	.closing2, r1
+	mov.l	@(4, r1), r0
+	mov.l	r0, @(20, r15)
+	mov.l	.edsr2, r2	! VDP1 may have started the next frame in the meantime
+	mov.w	@r2, r0
+	tst	#2, r0
+	bt	1f
+	bsr	paint
+	nop
+1:	mov.l	.closing2, r1
+	mov	#0, r0
+	mov.l	r0, @(8, r1)	! painting done
+	lds.l	@r15+, pr
+	mov.l	@r15+, r3
+	mov.l	@r15+, r2
+	mov.l	@r15+, r1
+	mov.l	@r15+, r0
+	.ifdef FAKE_SR
+	lds.l	@r15+, pr
+	rts
+	add	#4, r15
+	.else
+	rte
+	nop
+	.endif
+
 	.balign 4
 .dat:		.long data + THROUGH
 .fb:		.long FB
@@ -308,7 +334,7 @@ fill:				! r7 longs of r0 at r5
 .skip:		.word (512 - W) * 2
 	.balign 4
 .stats:		.long stats + THROUGH
-.vdp2:		.long 0x25f80000
+.edsr2:		.long EDSR
 
 
 	.org 0x300

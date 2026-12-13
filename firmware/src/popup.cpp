@@ -22,7 +22,7 @@
 #include "popup_blob.h"
 
 extern const char *const LINK_VERSION;
-static const uint32_t PAINTER_MCU = 0x61F10000, PAINTER_SS = 0x02F10000, CLOSING = 0x300, DATA = 0x310, STATS = 0x8A8;  // STATS: VCNT at the start and end of the last paint, paints (diagnosis)
+static const uint32_t PAINTER_MCU = 0x61F10000, PAINTER_SS = 0x02F10000, CLOSING = 0x300, DATA = 0x310, STATS = 0x8A8;  // STATS +8: paints done (diagnosis)
 static const uint32_t CTL = 0x61F00400, HOOK_ON = 48, HOOK = 52;
 // The data block (popup.S): +0 navy, gold; +4 a colour for each of the 34 text rows; +0x48 16 badge colours;
 // +0x68 the badge, 32 rows of 16 bytes; +0x268 the text, 34 rows of 24 bytes (leftmost pixel in the top bit).

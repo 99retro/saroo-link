@@ -2,14 +2,25 @@
 ! Exit status 0 = pass, otherwise the number of the failed check.
 	.equ BASE, 0x25c80000 + (12 * 512 + 40) * 2
 	.equ R, 1024			! one frame-buffer row
-	.macro call f
+	.macro intr v=36, sr=0		! an interrupt as the agent's VBlank trampoline calls the hook, then the game's rte
 	mov.l	9f, r0
+	mov.l	6f, r1
+	mov.l	r1, @-r15	! SR
+	mov.l	r0, @-r15	! PC: right after this macro
+	add	#-32, r15	! the trampoline's and the agent's saves; the agent's r0 at +16
+	mov	#\v, r0
+	mov.l	r0, @(16, r15)
+	mov.l	7f, r0
 	jsr	@r0
 	nop
-	bra	8f
-	nop
+	add	#32, r15
+	mov.l	@r15+, r0
+	jmp	@r0
+	add	#4, r15
 	.balign 4
-9:	.long	\f
+9:	.long	8f
+7:	.long	popup
+6:	.long	\sr
 8:
 	.endm
 	.macro put addr, val
@@ -49,7 +60,7 @@ _start:
 	put	0x25d00014, 0x00001000		! MODR: version 1, TVM 0
 	put	0x25d00010, 0			! EDSR: VDP1 still drawing
 	put	state+4, 1
-	call	popup
+	intr
 	expect	1, BASE, 0			! nothing painted, and the next end of frame will paint
 	expect	2, state+4, 0
 	expect	3, 0x25f800c0, 0x0050000c	! window 0: x 40 (bits 9-1), y 12
@@ -69,7 +80,7 @@ _start:
 	mov	#12, r12
 	mov	#13, r13
 	mov	#14, r14
-	call	popup
+	intr
 	mov.l	1f, r0
 	mov.l	r4, @r0
 	mov.l	r5, @(4, r0)
@@ -116,22 +127,25 @@ _start:
 	expect	35, saw+40, 14
 
 	put	BASE, 0x12345678
-	call	popup				! same frame: painted once already
+	intr				! same frame: painted once already
 	expect	36, BASE, 0x12345678
 
-	put	fake_sr, 0xe0			! VBlank-out's level: window yes, paint no
-	put	0x25d00010, 0
-	call	popup
+	put	0x25d00010, 0			! from VBlank-out: window yes, paint no
+	intr	40
 	put	0x25d00010, 0x00020000
-	call	popup
+	intr	40
 	expect	42, BASE, 0x12345678
-	put	fake_sr, 0xf0
+	put	0x25d00010, 0			! an interrupt in an interrupt (IMASK 14): no paint
+	intr	36, 0xe0
+	put	0x25d00010, 0x00020000
+	intr	36, 0xe0
+	expect	43, BASE, 0x12345678
 
 	put	closing, 1
 	put	0x25d00010, 0			! a new frame
-	call	popup
+	intr
 	put	0x25d00010, 0x00020000
-	call	popup
+	intr
 	expect	37, 0x25f800d0, 0		! layers back
 	expect	38, 0x25f800d4, 0
 	expect	39, BASE, 0x12345678		! and nothing painted
@@ -139,9 +153,9 @@ _start:
 	put	closing, 0
 	put	0x25d00014, 0x00001001		! TVM 1 (8-bit buffer): no window, no box
 	put	0x25d00010, 0
-	call	popup
+	intr
 	put	0x25d00010, 0x00020000
-	call	popup
+	intr
 	expect	40, 0x25f800d0, 0
 	expect	41, BASE, 0x12345678
 
@@ -151,6 +165,4 @@ _start:
 
 	.section .data
 	.balign 4
-	.global fake_sr
-fake_sr:	.long 0xf0			! SR with IMASK 15, as in VBlank-in
 saw:	.space 44
