@@ -266,27 +266,6 @@ static void attach(uint8_t addr) {
     cart_info = info;
     cart_ready = true;
     logf("cart: SAROO connected");
-    // The card's files are left alone until a game is running. In the menu the SAROO's own firmware reads the card
-    // outside its file lock (FatFs there is not reentrant, one shared sector window), and a read of ours in the
-    // middle made a game fail to start ("Erro ao inicializar o jogo! 65531", 13/12/2026). With a game running all
-    // that is left on its side is the CD reader, which does take the lock.
-    // ponytail: the cure is in the SAROO's module (our file commands taking turns with its command thread); then
-    // this wait can go.
-    // Running = the agent's count of calls moves (the game's interrupts call it some 400 times a second; the menu
-    // never does, even after a game: ss-agent CALLS).
-    for (uint32_t before = 0, calls = 0, seen = 0;; delay(3000)) {
-        uint8_t raw[4];
-        if (!cart_take(2000)) continue;
-        bool there = cart_read(0x61F0042C, raw, 4);
-        cart_give();
-        if (!there) continue;
-        before = calls;
-        calls = (uint32_t)raw[0] << 24 | raw[1] << 16 | raw[2] << 8 | raw[3];
-        if (seen++ && calls != before) break;
-    }
-    delay(8000);  // the game's own start first
-    copy_saves();
-    games_scan();
 }
 
 static void client_cb(const usb_host_client_event_msg_t *msg, void *) {
@@ -309,9 +288,39 @@ static void usb_client_task(void *) {
     for (;;) usb_host_client_handle_events(client, portMAX_DELAY);
 }
 
+// The card's files are left alone while the SAROO's menu is on the screen. In the menu its own firmware reads the
+// card outside its file lock (FatFs there is not reentrant, one shared sector window), and a read of ours in the
+// middle made a game fail to start ("Erro ao inicializar o jogo! 65531", 13/12/2026). With a game running all that
+// is left on its side is the CD reader, which does take the lock.
+// Running = the agent's count of calls moves (the game's interrupts call it some 400 times a second; the menu never
+// does, even after a game: ss-agent CALLS).
+// ponytail: the cure is in the SAROO's module (our file commands taking turns with its command thread); then
+// cart_files_ok() is simply cart_ready.
+static volatile bool game_running;
+
+bool cart_files_ok() { return cart_ready && game_running; }
+
 static void attach_task(void *) {
-    for (uint8_t addr;;) {
-        if (xQueueReceive(new_devs, &addr, portMAX_DELAY) && !cart_ready) attach(addr);
+    uint8_t addr;
+    while (!cart_ready) {
+        if (xQueueReceive(new_devs, &addr, portMAX_DELAY)) attach(addr);
+    }
+    uint32_t calls = 0;
+    for (int seen = 0;; delay(2000)) {
+        uint8_t raw[4];
+        if (!cart_take(2000)) continue;
+        bool there = cart_read(0x61F0042C, raw, 4);
+        cart_give();
+        if (!there) continue;
+        bool running = seen++ && be32(raw) != calls;
+        calls = be32(raw);
+        if (running && !game_running) {
+            delay(8000);  // the game's own start first
+            game_running = true;
+            copy_saves();
+            games_scan();
+        }
+        game_running = running;
     }
 }
 
@@ -413,7 +422,7 @@ static void api_status() {
     String log = logbuf;
     xSemaphoreGive(log_lock);
     web.send(200, "application/json", "{\"link\":" + link_state() + ",\"ssid\":" + json(WiFi.SSID()) + ",\"ap\":" + json((bool)setup_ap) + ",\"saves\":" + json(saves_note) +
-                                          ",\"mqtt\":" + json(mqtt_status()) + ",\"mqtt_host\":" + json(mqtt_host()) + ",\"uptime\":" + String(millis() / 1000) + ",\"usb\":" + usb_json() + ",\"netlink\":" + netlink_json() + ",\"cart_info\":" + json(cart_info) + ",\"log\":" + json(log) + "}");
+                                          ",\"mqtt\":" + json(mqtt_status()) + ",\"mqtt_host\":" + json(mqtt_host()) + ",\"files\":" + json((bool)cart_files_ok()) + ",\"uptime\":" + String(millis() / 1000) + ",\"usb\":" + usb_json() + ",\"netlink\":" + netlink_json() + ",\"cart_info\":" + json(cart_info) + ",\"log\":" + json(log) + "}");
 }
 
 static void api_games() { web.send(200, "application/json", games_json()); }

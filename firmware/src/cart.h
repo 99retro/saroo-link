@@ -11,6 +11,10 @@ void logf(const char *fmt, ...);
 bool cart_take(uint32_t wait_ms);
 void cart_give();
 
+// May the card's files be read and written right now? Only while a game is running (see main.cpp); anything that
+// touches a file (cart_fread, cart_file, the monitor's ls, fput, frm) asks first and says so when it may not.
+bool cart_files_ok();
+
 // The monitor's commands (monitor_proto.h).
 bool cart_cmd(const String &line, String *out = nullptr, uint32_t ms = 3000);
 bool cart_read(uint32_t address, uint8_t *dst, uint32_t length);
