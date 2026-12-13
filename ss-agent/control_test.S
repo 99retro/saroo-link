@@ -34,6 +34,17 @@
 8:
 	.endm
 
+	.macro callp
+	mov.l	9f, r0
+	jsr	@r0
+	nop
+	bra	8f
+	nop
+	.balign 4
+9:	.long	poke
+8:
+	.endm
+
 	.section .pad, "ax"
 	nop			! the section starts at 0x020010E0, pad_read 2 further
 	mov.l	1f, r0		! returns the word at `reading`
@@ -59,6 +70,22 @@ _start:
 	callv
 	expect	3, got, 0xffffffff
 	expect	4, calls, 2
+	put	poke_at, target
+	put	poke_value, 0x08
+	put	poke_left, 2
+	put	peek_at, watched
+	callp
+	expect	5, target, 0x08000000	! the byte written
+	expect	6, poke_left, 1
+	expect	7, peek_val, 0x12345678
+	put	target, 0
+	callp
+	callp
+	expect	8, target, 0x08000000	! one more call, then none
+	expect	9, poke_left, 0
+	put	target, 0
+	callp
+	expect	10, target, 0
 	mov	#0, r4			! pass (reset never returns: not run here)
 	mov	#1, r3
 	trapa	#0x11
@@ -67,3 +94,5 @@ _start:
 	.balign 4
 reading:	.long 0
 got:		.long 0
+target:		.long 0
+watched:	.long 0x12345678

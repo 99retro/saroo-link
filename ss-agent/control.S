@@ -10,6 +10,10 @@
 !   the calls that return a reading, and counts its calls at +0x104 so the Link can tell the menu is running.
 !   The Saturn caches the literal while the menu runs: the patch takes hold at the next reset. Bit 31 of the
 !   word asks for a reset from the menu (the same SYSRES).
+!
+! poke (+0x080): run through the agent's hook in a game, like reset. Each call it copies the long at peek_at to
+!   peek_val, and while poke_left counts down it writes the byte poke_value at poke_at: a button held in the
+!   game's own controller variable (the game reads the pad in its interrupt, the hook runs right after it).
 	.equ SF,     0x20100063
 	.equ COMREG, 0x2010001f
 	.equ SYSRES, 0x0d
@@ -19,7 +23,7 @@
 	.endif
 
 	.section .text
-	.global reset, vpad, buttons, calls
+	.global reset, vpad, poke, buttons, calls, poke_at, poke_value, poke_left, peek_at, peek_val
 reset:				! r0-r3 only (the agent's hook contract); never returns
 	mov	#0, r0		! both ways in are taken back first, or the Saturn would come back to another reset
 	mov.l	.hook_on, r1
@@ -69,6 +73,30 @@ vpad:				! a C function to its caller: r0-r7 free, pr kept
 .calls:		.long calls + THROUGH
 .buttons:	.long buttons + THROUGH
 
+	.org 0x80
+poke:				! r0-r3 only
+	mov.l	.pk, r1
+	mov.l	@(12, r1), r2
+	mov.l	@r2, r0
+	mov.l	r0, @(16, r1)
+	mov.l	@(8, r1), r0
+	tst	r0, r0
+	bt	9f
+	add	#-1, r0
+	mov.l	r0, @(8, r1)
+	mov.l	@r1, r2
+	mov.l	@(4, r1), r0
+	mov.b	r0, @r2
+9:	rts
+	nop
+	.balign 4
+.pk:		.long poke_at + THROUGH
+
 	.org 0x100
 buttons:	.long 0
 calls:		.long 0
+poke_at:	.long 0
+poke_value:	.long 0
+poke_left:	.long 0
+peek_at:	.long 0
+peek_val:	.long 0

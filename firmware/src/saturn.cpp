@@ -13,6 +13,7 @@
 #include <Preferences.h>
 
 static const uint32_t CONTROL_MCU = 0x61F20000, CONTROL_SS = 0x02F20000, VPAD = CONTROL_SS + 0x40, BUTTONS = CONTROL_MCU + 0x100, VCALLS = CONTROL_MCU + 0x104;
+static const uint32_t POKE = CONTROL_SS + 0x80, POKE_AT = CONTROL_MCU + 0x108, PEEK_AT = CONTROL_MCU + 0x114, PEEK_VAL = CONTROL_MCU + 0x118;
 static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
 static const uint32_t AGENT_RUNNING = 0x61F00438, AGENT_ENDS = 0x61F0044C, AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
 static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
@@ -110,6 +111,26 @@ static bool reset() {
     }
     logf("saturn: reset, in the SAROO's menu");
     return true;
+}
+
+// In a game: hold the byte `value` at `at` for `calls` of the agent's hook (a button in the game's own controller
+// variable), and report the long at `peek` (the game's state) before and after. arg: "at value calls peek", hex but
+// calls. ponytail: shares the agent's single hook with the pop-up; the last one placed wins.
+static bool poke(const char *arg) {
+    unsigned long at, value, calls, peek;
+    uint32_t before, left = 1, after;
+    if (sscanf(arg, "%lx %lx %lu %lx", &at, &value, &calls, &peek) != 4) return logf("saturn: poke wants \"at value calls peek\""), false;
+    if (!place() || !moving(AGENT_CALLS)) return logf("saturn: poke: no game running"), false;
+    bool ok = wr32(PEEK_AT, peek) && wr32(POKE_AT + 4, value) && wr32(POKE_AT + 8, 0) && wr32(POKE_AT, at) &&
+              wr32(AGENT_HOOK, POKE) && wr32(AGENT_HOOK_ON, 1);
+    delay(100);
+    ok = ok && rd32(PEEK_VAL, before) && wr32(POKE_AT + 8, calls);
+    for (uint32_t t = millis(); ok && left && millis() - t < 10000; delay(20)) ok = rd32(POKE_AT + 8, left);
+    delay(500);
+    ok = ok && rd32(PEEK_VAL, after);
+    wr32(AGENT_HOOK_ON, 0);
+    logf("saturn: poke %08lx=%02lx x%lu: %08lx was %08lx, now %08lx%s", at, value, calls, peek, (unsigned long)before, (unsigned long)after, ok && !left ? "" : " (not done)");
+    return ok && !left;
 }
 
 static bool press(uint32_t bits) {
@@ -216,6 +237,8 @@ static void watch() {
     static uint32_t calls, vcalls, still_since = millis(), pressed_at;
     uint32_t a, v;
     if (!cart_ready || !rd32(AGENT_CALLS, a) || !rd32(VCALLS, v)) return;
+    static bool seen;
+    if (!seen) return (void)(calls = a, vcalls = v, seen = true);  // a first look: nothing to compare with yet
     if (a != calls || v != vcalls) {  // alive: in a game (agent) or in the menu (its controller)
         // A deferral cut off by a freeze leaves the agent's RUNNING set, and a RESET does not reboot the MCU that
         // would clear it: then no RA copy and no pop-up ever run again. A real run lasts milliseconds, so RUNNING
@@ -263,6 +286,8 @@ static void saturn_task(void *) {
             reset();
         } else if (!strcmp(job.action, "launch")) {
             if (launch(job.arg)) last_game = job.arg;
+        } else if (!strcmp(job.action, "poke")) {
+            poke(job.arg);
         } else if (!strcmp(job.action, "press")) {
             place() && press(strtoul(job.arg, nullptr, 0) & 0xFFFF);
         }
@@ -275,7 +300,7 @@ void saturn_begin() {
 }
 
 bool saturn_do(const String &action, const String &arg) {
-    if (action != "reset" && action != "launch" && action != "press" && action != "button") return false;
+    if (action != "reset" && action != "launch" && action != "press" && action != "button" && action != "poke") return false;
     Job job = {};
     strlcpy(job.action, action.c_str(), sizeof job.action);
     strlcpy(job.arg, arg.c_str(), sizeof job.arg);

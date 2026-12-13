@@ -199,6 +199,25 @@ _start:
 	expect	40, 0x25f800d0, 0
 	expect	41, BASE, 0x12345678
 
+	put	0x25d00014, 0x00001000		! TVM 0 again
+	put	0x25d00010, 0			! VDP1 drawing, its end never caught
+	put	stats+168, 100			! no frame end seen for a while
+	put	stats+164, 0x500
+	put	0x25d00014, 0x00101000		! COPR went back: a frame starts
+	put	BASE, 0x12345678
+	intr
+	expect	54, BASE, 0x833f833f		! painted at once
+	expect	55, stats+164, 0x10
+	put	BASE, 0x12345678
+	put	0x25d00014, 0x00201000		! the same frame, further on
+	intr
+	expect	56, BASE, 0x12345678
+	put	stats+168, 0			! an end seen lately: wait for the next one
+	put	stats+164, 0x500
+	put	0x25d00014, 0x00101000
+	intr
+	expect	57, BASE, 0x12345678
+
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11

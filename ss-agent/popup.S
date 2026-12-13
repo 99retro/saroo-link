@@ -112,12 +112,40 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	tst	#2, r0
 	bf	2f
 	mov	#0, r0		! a new frame is being drawn: paint it when it ends
-	rts
 	mov.l	r0, @(12, r1)
-2:	mov.l	@(12, r1), r0
+	mov.l	.mode, r3	! Some games (Daytona USA's race) are never caught with their frame done: these calls
+	mov.l	@(4, r3), r0	! come right after a blank, when VDP1 has started the next one. Several frames with
+	add	#1, r0		! no end seen, the box goes in as soon as a frame starts (COPR, the command VDP1 is
+	mov.l	r0, @(4, r3)	! on, went back), and the game draws over it only where it draws: near the top of
+	mov.w	@(4, r2), r0	! the screen that is mostly sky, from VDP2, behind it.
+	extu.w	r0, r0
+	mov.l	@(8, r3), r2	! diagnosis: the last 32 COPRs seen, at stats +176 (index at +172)
+	add	#1, r2
+	mov.l	r2, @(8, r3)
+	shll	r2
+	mov	#62, r1
+	and	r1, r2
+	add	#12, r2
+	add	r3, r2
+	mov.w	r0, @r2
+	mov.l	.closing, r1
+	mov.l	@r3, r2
+	mov.l	r0, @r3
+	cmp/hs	r2, r0
+	bt	9f
+	mov.l	@(4, r3), r0
+	mov	#16, r2
+	cmp/hs	r2, r0
+	bf	9f
+	bra	3f
+	nop
+2:	mov.l	.mode, r3
+	mov	#0, r0
+	mov.l	r0, @(4, r3)	! an end seen: paint at the end
+	mov.l	@(12, r1), r0
 	tst	r0, r0
 	bf	9f
-	mov	#1, r0
+3:	mov	#1, r0
 	mov.l	r0, @(8, r1)	! painting
 	bra	paint
 	mov.l	r0, @(12, r1)	! this frame painted
@@ -130,20 +158,26 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 .closing:	.long closing + THROUGH
 .wex:		.word (X + W - 1) * 2
 .wctl:		.word 0x0202
+	.balign 4
+.mode:		.long stats + 164 + THROUGH
 
-paint:
-	mov.l	r4, @-r15
-	mov.l	r5, @-r15
-	mov.l	r6, @-r15
-	mov.l	r7, @-r15
-	mov.l	r8, @-r15
-	mov.l	r9, @-r15
-	mov.l	r10, @-r15
-	mov.l	r11, @-r15
-	mov.l	r12, @-r15
-	mov.l	r13, @-r15
-	mov.l	r14, @-r15
-	sts.l	pr, @-r15
+paint:				! the registers kept in the cartridge, not on the game's stack: Daytona USA froze with
+	mov.l	.saved, r1	! them there (13/12/2026), it has little room under its stack. Only the palette goes on it.
+	add	#48, r1
+	mov.l	r4, @-r1
+	mov.l	r5, @-r1
+	mov.l	r6, @-r1
+	mov.l	r7, @-r1
+	mov.l	r8, @-r1
+	mov.l	r9, @-r1
+	mov.l	r10, @-r1
+	mov.l	r11, @-r1
+	mov.l	r12, @-r1
+	mov.l	r13, @-r1
+	mov.l	r14, @-r1
+	sts.l	pr, @-r1
+	mov.l	.stats, r1
+	mov.l	r15, @(32, r1)	! the game's stack, for the record
 	add	#-32, r15	! the badge's palette, copied where reading it costs nothing
 	mov.l	.dat, r10	! data: +0 navy, gold
 	mov	r10, r2
@@ -270,18 +304,19 @@ next:	mov.w	.skip, r0
 	mov.l	@(8, r2), r0
 	add	#1, r0
 	mov.l	r0, @(8, r2)
-	lds.l	@r15+, pr
-	mov.l	@r15+, r14
-	mov.l	@r15+, r13
-	mov.l	@r15+, r12
-	mov.l	@r15+, r11
-	mov.l	@r15+, r10
-	mov.l	@r15+, r9
-	mov.l	@r15+, r8
-	mov.l	@r15+, r7
-	mov.l	@r15+, r6
-	mov.l	@r15+, r5
-	mov.l	@r15+, r4
+	mov.l	.saved, r1
+	lds.l	@r1+, pr
+	mov.l	@r1+, r14
+	mov.l	@r1+, r13
+	mov.l	@r1+, r12
+	mov.l	@r1+, r11
+	mov.l	@r1+, r10
+	mov.l	@r1+, r9
+	mov.l	@r1+, r8
+	mov.l	@r1+, r7
+	mov.l	@r1+, r6
+	mov.l	@r1+, r5
+	mov.l	@r1+, r4
 	mov.l	.closing2, r1
 	mov	#0, r0
 	rts
@@ -301,6 +336,7 @@ fill:				! r7 longs of r0 at r5
 .dat:		.long data + THROUGH
 .fb:		.long FB
 .closing2:	.long closing + THROUGH
+.saved:		.long saved + THROUGH
 .txt:		.word 0x264	! +0x268, from r10 = +4
 .skip:		.word (512 - W) * 2
 	.balign 4
@@ -478,4 +514,5 @@ mark:				! the 4 KB pages of [r8, r9) in the map at r10 (r11 = 1); uses r0, r8, 
 closing:	.long 0, 0	! set by the Link before it turns the hook off
 state:		.long 0, 0	! painting now; this frame painted
 data:		.space 0x598
-stats:		.space 164	! hook calls; the last EDSR << 16 | MODR; paints done; the probe's (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
+stats:		.space 240	! ... +164 the last COPR seen, +168 calls since a frame's end was seen, +172 diagnosis
+saved:		.space 48	! hook calls; the last EDSR << 16 | MODR; paints done; the probe's (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
