@@ -1,9 +1,8 @@
 """The SAROO's SD card for dev_server.py: a folder of this computer behind the Link's file API
 (firmware/src/files.cpp), with the same answers and the same refusals.
 
-    python3 tools/dev_server.py                   a made-up card, a game running, a module without fmkdir (today's)
-    python3 tools/dev_server.py --menu            no game running: the card cannot be reached (409)
-    python3 tools/dev_server.py --mkdir           as if the SAROO's module had fmkdir
+    python3 tools/dev_server.py                   a made-up card, the SAROO in its menu
+    python3 tools/dev_server.py --game            a game running: the card cannot be reached (409)
     python3 tools/dev_server.py --slow 200        uploads at 200 KB/s, to watch the progress
     python3 tools/dev_server.py --card DIR        DIR stands in for the card (it holds the SAROO folder)
 """
@@ -15,7 +14,7 @@ import tempfile
 import time
 import urllib.parse
 
-NOT_NOW = "the card can only be reached while a game is running"
+NOT_NOW = "the card can only be reached in the SAROO's menu, with no game running"
 KEEP = ["", "/iso", "/mcuapp.bin", "/mcuapp.orig.bin", "/mculink.bin", "/ssfirm.bin", "/ss_save.bin", "/ss_mems.bin", "/update"]
 CONFIG = """# SAROO config file
 [global]
@@ -46,7 +45,7 @@ def option(name, default=""):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
 
-MENU, MKDIR, SLOW, CARD = "--menu" in sys.argv, "--mkdir" in sys.argv, int(option("--slow", 0)), option("--card")
+GAME, SLOW, CARD = "--game" in sys.argv, int(option("--slow", 0)), option("--card")
 
 
 def sample():
@@ -96,7 +95,7 @@ class Card:
             return 400, "not a path of the card"
         if writing and protected(path):
             return 403, "the SAROO needs this one as it is"
-        if MENU:
+        if GAME:
             return 409, NOT_NOW
         return None
 
@@ -106,7 +105,7 @@ class Card:
         query = dict(urllib.parse.parse_qsl(url.query))
         method = request.command
         say = lambda code, text, kind="text/plain", headers=(): self.say(request, code, text, kind, headers)
-        status["files"] = not MENU
+        status["files"] = not GAME
         if url.path == "/api/ls" and method == "GET":
             path = query.get("dir", "")
             refused = self.refusal(path, False)
@@ -116,16 +115,7 @@ class Card:
                        for name in os.listdir(self.local(path))]
             for entry in entries:
                 entry["size"] = 0 if entry["dir"] else entry["size"]
-            return say(200, json.dumps({"dir": path, "mkdir": bool(MKDIR), "entries": entries}), "application/json")
-        if url.path == "/api/mkdir" and method == "POST":
-            path = query.get("path", "")
-            refused = self.refusal(path, True)
-            if refused or not MKDIR:
-                return say(*(refused or (501, "the SAROO's module does not have this command yet")))
-            if os.path.exists(self.local(path)):
-                return say(400, "already there")
-            os.mkdir(self.local(path))
-            return say(200, "ok")
+            return say(200, json.dumps({"dir": path, "entries": entries}), "application/json")
         if url.path == "/api/rescan" and method == "POST":
             return say(200, "ok")
         if url.path == "/cfg/previous.txt" and self.previous is not None:
@@ -133,7 +123,7 @@ class Card:
         if url.path == "/api/config":
             name = self.local("/SAROO/saroocfg.txt")
             if method == "GET":
-                if MENU:
+                if GAME:
                     return say(200, CONFIG, "application/octet-stream", [("X-From", "link")])
                 if not os.path.exists(name):
                     return say(404, "not on the card")
@@ -142,7 +132,7 @@ class Card:
                 body = request.rfile.read(int(request.headers.get("Content-Length", 0)))
                 if not body or len(body) > 30000:
                     return say(400, "empty, or over 30000 bytes: the SAROO would not read it whole")
-                if MENU:
+                if GAME:
                     return say(409, NOT_NOW)
                 self.previous = open(name, "rb").read() if os.path.exists(name) else self.previous
                 open(name, "wb").write(body)

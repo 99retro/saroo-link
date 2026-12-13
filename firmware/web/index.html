@@ -126,8 +126,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
       <h2><i style="background-image:var(--px-disc)"></i><span data-t="games">Games on the card</span></h2>
       <ul class="list" id="games"></ul>
       <p class="note" id="games-note"></p>
-      <div class="acts" id="game-add" hidden><label class="btn"><i></i><span data-t="game-add">Add a game</span><input type="file" id="game-files" multiple hidden></label></div>
-      <p class="note" id="game-add-note"></p>
+      <p class="note" data-t="game-how"></p>
     </section>
 
     <section class="panel">
@@ -174,7 +173,6 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
       <div class="acts" id="card-acts">
         <button class="btn" id="card-up" type="button"><i class="b"></i><span data-t="up">Up</span></button>
         <label class="btn"><i></i><span data-t="send-files">Send files</span><input type="file" id="card-files" multiple hidden></label>
-        <button class="btn" id="card-new" type="button" hidden><i class="c"></i><span data-t="new-folder">New folder</span></button>
       </div>
       <p class="note" data-t="card-about"></p>
     </section>
@@ -211,6 +209,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <button class="btn" id="cfg-save" type="button"><i></i><span data-t="save">Save</span></button>
         <button class="btn" id="cfg-as-text" type="button"><i class="c"></i><span id="cfg-as-text-label"></span></button>
         <button class="btn" id="cfg-read" type="button"><i class="b"></i><span data-t="read-again">Read again</span></button>
+        <a class="btn" href="/cfg/previous.txt" download="saroocfg.previous.txt"><i class="c"></i><span data-t="previous">Previous</span></a>
       </div>
       <p class="note" data-t="cfg-about"></p>
     </section>
@@ -572,7 +571,7 @@ function wav_header(bytes) {
 // ponytail: a guess, for saying how long something will take before it starts; nobody has measured the real
 // cable yet. Once a transfer runs, what is shown is what it is doing.
 const RATE = 200e3;
-const card = {ok: false, dir: "/SAROO", entries: [], mkdir: false, sending: null, lang: ""};
+const card = {ok: false, dir: "/SAROO", entries: [], sending: null, lang: ""};
 const cfg = {lines: [], utf8: true, from: "", text: false, note: ""};
 
 // A request to the Link; what it refuses comes back as the error's text.
@@ -599,7 +598,7 @@ function tool(text, action, kind) {
 async function card_open(dir) {
   try {
     const l = await listing(dir);
-    Object.assign(card, {dir: l.dir, entries: l.entries, mkdir: l.mkdir});
+    Object.assign(card, {dir: l.dir, entries: l.entries});
     localStorage.card = JSON.stringify({dir: card.dir, entries: card.entries});
   } catch (e) { toast(why(e)); }
   card_show();
@@ -622,8 +621,6 @@ function card_show() {
     if (!kept(path)) li.append(tool("x", () => card_remove(path, e), "x"));
     ul.appendChild(li);
   }
-  $("card-new").hidden = $("game-add").hidden = !card.mkdir;
-  $("game-add-note").textContent = t(card.mkdir ? "game-add-note" : "game-add-how");
   card_notes();
 }
 
@@ -633,7 +630,7 @@ function card_notes() {
   $("card-note").textContent = card.ok ? t("card-count").replace("%s", card.entries.filter(e => e.name[0] != ".").length) : t("card-wait");
   for (const id of ["card-list", "card-acts"]) $(id).classList.toggle("off", !idle);
   $("card-up").classList.toggle("off", card.dir.toUpperCase() == "/SAROO");
-  for (const id of ["bg-send", "bg-none", "bgm-send", "bgm-none", "g-remove", "game-add"]) $(id).classList.toggle("off", !idle);
+  for (const id of ["bg-send", "bg-none", "bgm-send", "bgm-none", "g-remove"]) $(id).classList.toggle("off", !idle);
   const fresh = idle && (cfg.from == "card" || cfg.from == "new");  // only a file read from the card just now is changed
   for (const id of ["cfg-form", "cfg-save", "g-save", "sheet-form"]) $(id).classList.toggle("off", !fresh);
   $("cfg-text").readOnly = !fresh;
@@ -704,21 +701,10 @@ async function card_upload(files, dir) {
   await card_open(dir);
 }
 
-async function card_mkdir(dir) {
-  try {
-    await ask("/api/mkdir?path=" + encodeURIComponent(dir), {method: "POST"});
-    return true;
-  } catch (e) { return toast(why(e)), false; }
-}
-
 $("card-up").onclick = () => card_open(card.dir.slice(0, card.dir.lastIndexOf("/")));
 $("card-files").onchange = event => {
   card_upload([...event.target.files], card.dir);
   event.target.value = "";
-};
-$("card-new").onclick = async () => {
-  const name = (prompt(t("new-folder")) || "").trim();
-  if (name && await card_mkdir(card.dir + "/" + name)) card_open(card.dir);
 };
 
 // ---- the games: a row's "..." opens the game's sheet, with its part of saroocfg.txt
@@ -779,19 +765,6 @@ $("g-remove").onclick = async () => {
   } catch (e) { $("sheet-note").textContent = why(e); }
   rescan();
   card_open(card.dir.startsWith("/SAROO/ISO/" + sheet_game.name) ? "/SAROO/ISO" : card.dir);
-};
-
-// A new game: its folder, then its files into it. Only offered when the SAROO can make folders.
-$("game-files").onchange = async event => {
-  const files = [...event.target.files], first = files.find(f => /\.cue$/i.test(f.name)) || files[0];
-  event.target.value = "";
-  const name = first && (prompt(t("game-folder"), first.name.replace(/\.[^.]*$/, "")) || "").trim(), dir = "/SAROO/ISO/" + name;
-  if (!name) return;
-  const there = (await listing("/SAROO/ISO").catch(() => ({entries: []}))).entries.some(e => e.name.toLowerCase() == name.toLowerCase());
-  if (!there && !await card_mkdir(dir)) return;
-  $("card").scrollIntoView();
-  await card_upload(files, dir);
-  rescan();
 };
 
 // ---- saroocfg.txt

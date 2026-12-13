@@ -3,11 +3,10 @@
 #include <WebServer.h>
 
 // Adds to the web server:
-//   GET    /api/ls?dir=/SAROO/ISO   {"dir","mkdir":bool,"entries":[{"name","dir":bool,"size"}]}
+//   GET    /api/ls?dir=/SAROO/ISO   {"dir","entries":[{"name","dir":bool,"size"}]}
 //   GET    /card/<path>             the file
 //   PUT    /card/<path>             write it (the request's body, never held in memory)
-//   DELETE /card/<path>             a file, or a folder that is empty
-//   POST   /api/mkdir?path=         a folder (501 until the SAROO's module has fmkdir)
+//   DELETE /card/<path>             a file, or a folder that is empty (there is no making one: the SAROO's FatFs has no f_mkdir)
 //   GET    /api/config              /SAROO/saroocfg.txt; header X-From: card, or link = the copy of the last time
 //   PUT    /api/config[?new=1]      write it: the one before is kept on the Link, the new one read back
 //   GET    /cfg/previous.txt        that copy

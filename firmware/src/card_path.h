@@ -51,7 +51,7 @@ static bool ls_entry(const char *&at, bool &dir, uint32_t &size, const char *&na
 
 // How a file command ended: the FatFs code of its last "err <n>" line (0 = done, 4 no file, 5 no path, 7 denied:
 // a folder that is not empty), -1 without one, -2 when the monitor only echoed the line: a command it does not
-// have ("eco: fmkdir ...").
+// have ("eco: ...").
 static int monitor_err(const char *answer) {
     int err = -1;
     for (const char *line = answer; line; line = strchr(line, '\n')) {

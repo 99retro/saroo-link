@@ -12,7 +12,7 @@
 #include "json.h"
 
 static WebServer *web;
-static const char NOT_NOW[] = "the card can only be reached while a game is running";
+static const char NOT_NOW[] = "the card can only be reached in the SAROO's menu, with no game running";
 static const char TAKEN[] = "the SAROO is busy, try again";
 static const char CONFIG[] = "/SAROO/saroocfg.txt";
 // The SAROO reads its configuration into 32 KB of its memory (parse_config: 0x24002000, the next thing is at
@@ -20,7 +20,6 @@ static const char CONFIG[] = "/SAROO/saroocfg.txt";
 static const uint32_t CONFIG_MAX = 30000;
 static const uint32_t READ_BACK = 1 << 20;  // an upload up to this size is read again and compared
 static uint8_t piece[16384];                // one read of a download. The handlers run one at a time, in loop()
-static int8_t can_mkdir = -1;               // does the SAROO's module have fmkdir? -1: not asked yet
 
 static void refuse(int code, const String &why) { web->send(code, "text/plain", why); }
 
@@ -59,10 +58,9 @@ static void api_ls() {
     if (!allowed(dir, false)) return;
     int err = command("ls " + dir, &listing);
     if (err != -1) return reply(err ? err : 5);  // a listing has no "err" line
-    if (can_mkdir < 0 && (err = command("fmkdir")) != -3) can_mkdir = err != -2;  // today's module echoes what it does not know
     web->setContentLength(CONTENT_LENGTH_UNKNOWN);
     web->send(200, "application/json", "");
-    String out = "{\"dir\":" + json(dir) + ",\"mkdir\":" + json(can_mkdir > 0) + ",\"entries\":[";
+    String out = "{\"dir\":" + json(dir) + ",\"entries\":[";
     const char *at = listing.c_str(), *name;
     bool is_dir, first = true;
     uint32_t size;
@@ -72,11 +70,6 @@ static void api_ls() {
     }
     web->sendContent(out + "]}");
     web->sendContent("");
-}
-
-static void api_mkdir() {
-    String path = web->arg("path");
-    if (allowed(path, true)) reply(command("fmkdir " + path));
 }
 
 // ---------------------------------------------------------------- files
@@ -265,7 +258,7 @@ static bool config_write(const String &text) {
     return cart_store(CONFIG, text.length(), text_piece, &out) && cart_file(CONFIG, text_compare, &back, bytes) && back.same && bytes == text.length();
 }
 
-// The SAROO reads this file at power on and at every game start, and a short one (a write that died) would undo
+// The SAROO reads this file at power on and at every game start (and closes it), and a short one (a write that died) would undo
 // every game's fix in it: the file as it is goes to the Link's flash first, the new one is read back, and when
 // that fails the old one is written again.
 static void config_put() {
@@ -299,7 +292,6 @@ void files_begin(WebServer &server) {
     web = &server;
     LittleFS.mkdir("/cfg");
     server.on("/api/ls", HTTP_GET, api_ls);
-    server.on("/api/mkdir", HTTP_POST, api_mkdir);
     server.on(UriGlob("/card/*"), HTTP_ANY, card_done, card_body);
     server.on("/api/config", HTTP_GET, config_get);
     server.on("/api/config", HTTP_PUT, config_put);
