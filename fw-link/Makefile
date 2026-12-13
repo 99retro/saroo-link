@@ -30,7 +30,7 @@ build/mculink.bin: build/mculink.elf
 # The Saturn-side agent (ss-agent: `make -C ../ss-agent`, needs docker), code + control block, as a C array.
 build/agent_blob.h: ../ss-agent/build/agent.bin
 	@mkdir -p build
-	head -c 1088 $< | xxd -i -n agent_blob > $@
+	head -c 1160 $< | xxd -i -n agent_blob > $@
 
 # control.S's code (up to its buttons word at 0x100).
 build/control_blob.h: ../ss-agent/build/control.bin

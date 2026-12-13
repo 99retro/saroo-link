@@ -210,6 +210,17 @@ _start:
 	put	ctl+48, 0		! hook off: not called
 	irq
 	expect	46, hook_calls, 1
+	expect	47, ctl+64, 4		! deferrals made (tests 1, 8, 17, the trampoline), entered, finished
+	expect	48, ctl+68, 4
+	expect	49, ctl+76, 4
+	put	ctl+56, 240		! a deferral whose rte never came: given up after 240 calls
+	irq
+	expect	50, ctl+56, 0
+	expect	51, ctl+80, 1
+	put	ctl+56, 5		! still waiting: counts
+	irq
+	expect	52, ctl+56, 6
+	put	ctl+56, 0
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11
