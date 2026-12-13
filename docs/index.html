@@ -36,17 +36,17 @@ var STATUS={
   ra:      "part",  // an unlock reached the site with a computer on the cable; the board logs in and tracks; no unlock by the board yet
   games:   "ok",    // the board listed the card and asked RetroAchievements (35 folders, 23 known, 19 with achievements)
   tv:      "part",  // the address on the SAROO menu's bottom line: seen on the TV, written from a computer
-  popup:   "wip",   // a notice over the running game
+  popup:   "part",  // the board writes the painter and the picture into the Saturn's memory and reads them back; not seen on a TV
   web:     "ok",    // the Link's page, served by the board on a home network
-  files:   "wip",   // file and settings manager for the card
+  files:   "part",  // list/up/down/delete, saroocfg.txt and the background round trip on the real card; new background not seen on the TV
   mqtt:    "built", // MQTT / Home Assistant: messages checked on a computer, no broker seen from the board
   bridge:  "ok",    // the SAROO's monitor on TCP 9039, checked over Wi-Fi
-  ota:     "part",  // firmware over Wi-Fi: done once, with the board alone (not yet with the SAROO on the cable)
+  ota:     "ok",    // many times, about 50 s each, with the SAROO on the cable in a powered Saturn
   saves:   "ok",    // SS_SAVE.BIN copied by the board, current and previous
-  drive:   "wip",   // saves in Google Drive
-  imports: "wip",   // bringing other people's saves in
-  netlink: "built", // NetLink: FPGA block, module and modem written and simulated; never on a console
-  cases:   "wip"    // printable case (docs/case/ when it exists; the picture block is commented out in #case)
+  drive:   "built", // tested on a computer; the board got Google's sign-in code, nobody signed in yet
+  imports: "part",  // a .BUP went into the real SS_SAVE.BIN through the board and read back; no game has loaded one
+  netlink: "built", // FPGA block, module and modem simulated; Link <-> Kronos netlink.c both ways on a computer; never on a console
+  cases:   "built"   // drawn (case/), not printed
 };
 // ---------------------------------------------------------------------------------------------------------
 </script>
@@ -116,7 +116,8 @@ var STATUS={
       <small data-i="tv_s">The bottom line of the SAROO's menu, where the versions are, shows where to find the Link on your network.</small>
       <small class="how" data-i="tv_n">Seen on the TV with a text written from a computer on the cable. The menu draws that line only on its first screen, and moving the cursor clears it.</small></li>
     <li class="row"><b data-i="popup">An unlock on the TV, over the game</b><span class="v st" data-st="popup"></span>
-      <small data-i="popup_s">A notice drawn over the running game when an achievement unlocks, as PS1 Link does on a PlayStation.</small></li>
+      <small data-i="popup_s">A notice drawn over the running game when an achievement unlocks, as PS1 Link does on a PlayStation.</small>
+      <small class="how" data-i="popup_n">Written, and tested on a simulated SH-2. On the real console the board writes the notice's painter and picture into the Saturn's memory and reads them back; nobody has seen it on a TV yet.</small></li>
   </ul>
 </section>
 
@@ -137,7 +138,8 @@ var STATUS={
       <small data-i="web1_s">What is running with its achievements and the last unlock, the games on the card, the account, the saves, the network, and what the cartridge itself reports.</small>
       <small class="how" data-i="web_n">Served by the board on a home network and used from a phone, with the SAROO in a powered Saturn.</small></li>
     <li class="row"><b data-i="files">Files and settings of the card</b><span class="v st" data-st="files"></span>
-      <small data-i="files_s">The files on the SAROO's SD card and its settings, from the browser.</small></li>
+      <small data-i="files_s">The files on the SAROO's SD card and its settings, from the browser.</small>
+      <small class="how" data-i="files_n">On the real card, through the board: listing, upload, download and delete (the SAROO's own files are refused), <code>saroocfg.txt</code> edited, read back and put back, and the menu's background swapped and restored, the card ending byte for byte as it began. A new background has not been seen on the TV yet.</small></li>
     <li class="row"><b>Home Assistant</b><span class="v st" data-st="mqtt"></span>
       <small data-i="mqtt_s">The state, the game and each unlock go out by MQTT with discovery: 14 entities, and two commands (the line on the TV, restart).</small>
       <small class="how" data-i="mqtt_n">The messages are checked on a computer against what Home Assistant reads. The board has not been seen talking to a broker yet.</small></li>
@@ -146,7 +148,7 @@ var STATUS={
       <small class="how" data-i="bridge_n">Checked over Wi-Fi with the cartridge in a powered Saturn.</small></li>
     <li class="row"><b data-i="ota">Updates over Wi-Fi</b><span class="v st" data-st="ota"></span>
       <small data-i="ota_s">A new firmware for the board goes over the network, from PlatformIO.</small>
-      <small class="how" data-i="ota_n">Done once, in 51 seconds, with the board alone. Not repeated yet with the SAROO on the cable.</small></li>
+      <small class="how" data-i="ota_n">Done many times, about 50 seconds each, with the SAROO on the cable in a powered Saturn.</small></li>
   </ul>
 </section>
 
@@ -160,9 +162,11 @@ var STATUS={
       <small data-i="saves_s">The Link copies the file when the SAROO shows up, and keeps that copy and the one before. Both download from the page.</small>
       <small class="how" data-i="saves_n">Copied by the board with a game running. By cable, the copy was identical to one made with a card reader.</small></li>
     <li class="row"><b>Google Drive</b><span class="v st" data-st="drive"></span>
-      <small data-i="drive_s">A copy of the saves in your own Google Drive, with the narrowest permission Google has: the Link sees only the files it made itself. What it does with it is on the <a href="privacy.html">privacy page</a>.</small></li>
+      <small data-i="drive_s">A copy of the saves in your own Google Drive, with the narrowest permission Google has: the Link sees only the files it made itself. What it does with it is on the <a href="privacy.html">privacy page</a>.</small>
+      <small class="how" data-i="drive_n">Tested on a computer. On the board, Google handed out the sign-in code; nobody has signed in yet, so nothing has reached a Drive.</small></li>
     <li class="row"><b data-i="imports">Saves from somewhere else</b><span class="v st" data-st="imports"></span>
-      <small data-i="imports_s">Bring a save someone else made into your card.</small></li>
+      <small data-i="imports_s">Bring a save someone else made into your card.</small>
+      <small class="how" data-i="imports_n">A <code>.BUP</code> taken from the real card went into another game's place in <code>SS_SAVE.BIN</code> through the board and read back identical; then the card was put back as it was. No game has loaded an imported save yet. A game needs its own place in the file first: start it once on the console.</small></li>
   </ul>
 </section>
 
@@ -175,7 +179,7 @@ var STATUS={
   <ul class="list rule">
     <li class="row"><b data-i="nl1">The modem and the line</b><span class="v st" data-st="netlink"></span>
       <small data-i="nl1_s">Three pieces: the modem's serial chip as a block of the SAROO's FPGA, the module carrying its bytes, and on the board the modem's commands and the call over TCP.</small>
-      <small class="how" data-i="netlink_n">All written. On a computer, two simulated Saturns call each other through the real code, and the FPGA block compiles and passes its simulation. It has never run on a console, and no NetLink game has been tried.</small></li>
+      <small class="how" data-i="netlink_n">All written. On a computer, two simulated Saturns call each other through the real code, and the Link calls, and is called by, the NetLink code of the Kronos emulator itself. That emulator code damages data on its own: the project carries a fix to build it with. The FPGA block compiles and passes its simulation. It has never run on a console, and no NetLink game has been tried.</small></li>
     <li class="row"><b data-i="nl2">A new image for the FPGA</b><span class="v" data-i="nl2v">[your decision]</span>
       <small data-i="nl2_s">The modem exists only after a new bitstream is written to the SAROO's FPGA, and a bad one can only be undone with a JTAG programmer. The project has not written it to a cartridge yet. Until then the Link's page says the SAROO has no modem, and everything else works as before.</small></li>
     <li class="row"><b data-i="nl3">The modem's interrupt</b><span class="v" data-i="nl3v">[open question]</span>
@@ -224,17 +228,20 @@ python3 tools/saroo.py patch mcuapp.orig.bin mcuapp.bin   # the original + the h
 <section class="panel" id="case">
   <h2><i style="background-image:var(--px-logo)"></i><span data-i="case_h">A case to print</span></h2>
   <ul class="list">
-    <li class="row"><b data-i="case1">For the board</b><span class="v st" data-st="cases"></span>
-      <small data-i="case_s">A printable case for the ESP32-S3 board, with the Saturn's face, is being drawn. Its files and pictures will be here.</small></li>
+    <li class="row"><b data-i="case1">The board and the cartridge</b><span class="v st" data-st="cases"></span>
+      <small data-i="case_s">A case for the ESP32-S3 board with the SAROO Link mark, and a shell for the SAROO cartridge that leaves its micro-USB open on the side, so the cable stays in while the cartridge is in the console.</small>
+      <small class="how" data-i="case_n">Drawn, not printed yet. The board's case is SC64 Link's, which was printed and fits; the shell is new and some of its measurements are estimates: check them against your cartridge before you print.</small></li>
   </ul>
-  <!-- When docs/case/ exists (as in ps1-link/docs/case/), set STATUS.cases and put the pictures and files here:
   <div class="pad">
-    <figure class="desk"><img loading="lazy" src="case/render-all.webp" width="1200" height="800" alt=""></figure>
+    <figure class="desk"><img loading="lazy" src="case/board.webp" width="1000" height="750" data-i-alt="alt_case_board" alt="The board's case, closed, with the ringed planet of SAROO Link on the lid."></figure>
+    <figure class="desk"><img loading="lazy" src="case/shell-usb.webp" width="1000" height="750" data-i-alt="alt_case_shell" alt="The cartridge shell from the side, with the opening for the micro-USB cable."></figure>
     <div class="install">
-      <a class="btn" href="case/base.stl" download><i aria-hidden="true">A</i>Base</a>
-      <a class="btn" href="case/lid.stl" download>Lid</a>
+      <a class="btn" href="case/base.stl" download><i aria-hidden="true">A</i><span data-i="dl_base">Case, base</span></a>
+      <a class="btn" href="case/lid.stl" download><span data-i="dl_lid">Case, lid</span></a>
+      <a class="btn" href="case/shell-front.stl" download><span data-i="dl_front">Shell, front</span></a>
+      <a class="btn" href="case/shell-back.stl" download><span data-i="dl_back">Shell, back</span></a>
     </div>
-  </div> -->
+  </div>
 </section>
 
 <section class="panel" id="help">

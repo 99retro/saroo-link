@@ -9,7 +9,7 @@
 #include "tusb.h"
 #include "monitor.h"
 
-// Entry points inside the stock mcuapp.bin of firm_v0.9 (sha256 5dc0f912...), found by disassembly: docs/RE.md.
+// Entry points inside the stock mcuapp.bin of firm_v0.9 (sha256 5dc0f912...), found by disassembly: RE.md.
 // tools/saroo.py refuses to patch any other build, so these cannot silently point at the wrong code.
 #define STOCK(addr, ret, ...) ((ret (*)(__VA_ARGS__))((addr) | 1))
 #define s_f_open      STOCK(0x3b14, int, void *, const char *, int)
@@ -78,7 +78,7 @@ void mon_pump(void) { tud_task(); }
 
 // ---- the Saturn side. The stock ssfirm (v0.9) runs in place from the cartridge SDRAM, which we can write: the
 // agent (ss-agent/agent.S) goes into free SDRAM and one literal of ssfirm's game start is pointed at it. See
-// docs/RE.md section 10. The Saturn and everything it keeps there are big-endian.
+// RE.md section 10. The Saturn and everything it keeps there are big-endian.
 #include "agent_blob.h"
 #define SS(a) ((volatile uint8_t *)(0x61000000 + ((a) & 0xffffff)))  // Saturn 0x02000000 + a
 #define SS_LITERAL  0x02006344  // read_1st's literal with patch_game's address

@@ -5,7 +5,7 @@ Wi-Fi / RetroAchievements / NetLink para o SAROO (ODE do Sega Saturn) usando a m
 Placa alvo: SAROO V1.37B (STM32H750 + EP4CE6 + 64 MB SDRAM). A micro-USB (J1) vai em PA11/PA12 (USB2 OTG_FS) e
 o VBUS entra no 5V da placa pelo diodo D7 (B340A), então a placa liga só com o cabo USB.
 
-Engenharia reversa, mapa de memória e plano em fatias: [docs/RE.md](docs/RE.md).
+Engenharia reversa, mapa de memória e plano em fatias: [RE.md](RE.md).
 
 ## Estado (12/12/2026)
 
@@ -36,7 +36,7 @@ Funcionando numa V1.37B real, sem solda e sem recompilar o firmware original:
   `firmware/src/netlink.h` a linha telefônica por TCP (liga para outro Link ou para um emulador). O teste
   `tools/netlink_test.cpp` põe dois "Saturns" se ligando no computador por esse código todo. Só anda de verdade
   gravando um bitstream novo no FPGA, e bitstream ruim só volta por JTAG: decisão do dono do cartucho. Risco aberto:
-  jogo que dependa da interrupção do modem (ver docs/RE.md, seção 9, ponto 3).
+  jogo que dependa da interrupção do modem (ver RE.md, seção 9, ponto 3).
 - **firmware/**: SAROO Link 0.1.0 para ESP32-S3 (mesma base do SC64 Link): host USB do SAROO, Wi-Fi, página de
   estado, ponte TCP 9039 para o monitor (`SAROO_PORT=socket://saroolink.local:9039 tools/saroo.py info`) e
   RetroAchievements com o rcheevos na própria placa, cópia dos saves (atual + anterior) e endereço na TV.
@@ -48,7 +48,7 @@ Funcionando numa V1.37B real, sem solda e sem recompilar o firmware original:
   contra o SAROO de verdade: `tools/proto_test.cpp`, passa.
 
 Falta: validar no Saturn ligado, ligar um ESP32-S3 no lugar do Mac, rede no menu, NetLink (FPGA).
-Plano em [docs/RE.md](docs/RE.md).
+Plano em [RE.md](RE.md).
 
 ```sh
 ./deps.sh                       # baixa TinyUSB 0.21.0, CMSIS 6.4.0, cmsis_device_h7 1.10.8

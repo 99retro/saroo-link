@@ -251,7 +251,7 @@ static bool mirror() {
     // RetroAchievements addresses Saturn memory the way emulators keep it: 16-bit words in the host's order.
     // The console is big-endian, which puts the byte for address A at A ^ 1. Read in the sources: Beetle Saturn
     // hands out its uint16_t WorkRAM as it is, Yabause/Kronos read bytes as mem[addr ^ 1], and BizHawk, whose
-    // memory is in the console's order, XORs Saturn addresses with 1 for RetroAchievements (docs/RE.md).
+    // memory is in the console's order, XORs Saturn addresses with 1 for RetroAchievements (RE.md).
     const uint8_t *src = snapshot;
     for (uint32_t i = 0; i < range_count; src += ranges[i++].length) {
         for (uint32_t k = 0; k < ranges[i].length; k++) mem[ranges[i].address + k] = src[k ^ 1];

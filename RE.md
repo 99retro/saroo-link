@@ -714,6 +714,45 @@ emulador (Mednafen/Yabause, sem amostra real para testar) e o `SS_MEMS.BIN` (8 M
 vira um arquivo `SS_SAVE.BIN` separado na pasta "SAROO Link" (ficam os 30 mais novos), em vez de revisões do Drive,
 que somem depois de 30 dias/100 revisões. A tela de consentimento do Google mostra o nome do app do relay.
 
+### Manhã de 13/12/2026: configuração, fundo do menu e o NetLink contra o emulador
+
+**Configuração (`PUT /api/config`) no cartão de verdade.** A primeira tentativa recusou toda gravação
+("could not read the file as it is now"): `config_put()` guardava a cópia do arquivo atual no LittleFS e
+conferia `keep.size()` com o arquivo ainda aberto para escrita, que no LittleFS do ESP32 lê 0. Corrigido
+(conta depois de fechar, commit `6013bcd`). Depois: gravar o mesmo conteúdo, gravar com uma linha de
+comentário a mais (3299 bytes, lido de volta igual, `/cfg/previous.txt` na placa = o anterior), devolver o
+original; vazio e 70 KB recusados com 400. O cartão terminou com o `saroocfg.txt` idêntico ao backup
+(sha256 `956aa2ac…`).
+
+**Fundo do menu.** `PUT /card/SAROO/mainmenu_bg.gif` com um GIF de teste 320×240 (1286 bytes, 0,1 s), lido de
+volta igual, e o original (64164 bytes, 0,5 s) devolvido: idêntico ao backup (`73176f72…`). O cartão já tinha
+`bgsound_r.pcm`, que ficou intocado. O menu mostrando um fundo novo **não foi visto** (precisa reiniciar o Saturn).
+
+**NetLink contra o emulador, sem console.** `tools/emu_netlink_test.sh` baixa o `netlink.c` do Kronos (com as
+camadas de socket e thread, revisão fixa `e21fe2f`; o Yabause tem o mesmo código) e liga ele, pelo TCP, ao
+caminho inteiro do Link (o mesmo `Side` de `tools/netlink_test.cpp`: UART, `net.h`, `monitor_proto.h`,
+`netlink.h`, `modem.h`). O "jogo" do lado do emulador escreve no THR, olha o bit 0 do LSR e lê o RBR, no ritmo
+de 28800 bit/s. O que se viu:
+
+- Protocolo bate: discar `ATDT*127,0,0,1*porta` (vírgulas no lugar dos pontos, porta depois do segundo `*`;
+  porta padrão 1337) nos dois sentidos, `RING`/`CONNECT` e depois bytes crus. O emulador quer uma letra depois
+  do `D`: `ATD*…` ele lê errado (pega a porta como endereço). O Link aceita os dois.
+- **O Link mandava um segmento TCP por byte** (900 `send()` para 900 bytes). Não estragava nada, mas é
+  desperdício grande no Wi-Fi e dispara a corrida do emulador (abaixo). `modem.h` agora manda o que veio
+  numa visita de uma vez (commit `f21d970`); `modem_test` (41) e `netlink_test` (26) passam.
+- **O próprio `netlink.c` do emulador estraga dados**, sem o Link no meio: um socket simples mandando bytes
+  um a um, ou o jogo emulado mandando mais de ~1 KB, sai com bytes faltando, sobrando ou trocados
+  (`EMU_FIX=0 tools/emu_netlink_test.sh`). Causas no fonte: duas threads mexem nos buffers sem trava, e o
+  buffer de envio só volta ao começo quando um `send()` leva tudo desde o índice 0 (`if (inbufferend > bytes)`),
+  então anda para frente e, em 1024, volta por cima do que falta mandar. `tools/emu/netlink-fix.py` corrige
+  (um mutex nos buffers, `send`/`recv` sobre cópia, compactar em vez de embrulhar). Com ela: Link → emulador e
+  emulador → Link passam (9 e 8 checagens, 6 rodadas cada), e o socket simples recebe 3000 de 3000 intactos.
+- Quem quiser jogar um Saturn com Link contra o emulador precisa compilar Kronos ou Yabause (versão desktop,
+  com `USESOCKET`) com essa correção. O Ymir não emula NetLink (o código só cita a faixa de endereço).
+
+Nada disso põe o NetLink num console: o bitstream novo continua sem gravar (decisão do dono, recuperação só por
+JTAG) e nenhum jogo de NetLink foi aberto.
+
 ## 11. Próximo passo
 
 Precisa do **cartucho dentro do Saturn ligado**, com o cabo no Mac fazendo o papel do ESP32.

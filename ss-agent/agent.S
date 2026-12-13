@@ -13,7 +13,7 @@
 ! watch list) is read through the cache-through mirror of the same memory (address | 0x20000000), as the stock
 ! ssfirm does with its own buffers. Right by construction; a stale read was never actually seen on the console.
 !
-! Everything is big-endian, as the Saturn sees it. Stock ssfirm v0.9 addresses (sha256 of ssfirm.bin in docs/RE.md).
+! Everything is big-endian, as the Saturn sees it. Stock ssfirm v0.9 addresses (sha256 of ssfirm.bin in RE.md).
 
 	.equ PATCH_GAME,   0x020073cc
 	.equ CHEAT_PATCH,  0x020065d8

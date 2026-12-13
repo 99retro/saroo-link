@@ -2,7 +2,7 @@
 // a save deleted, a copy's saves back onto the card. The formats are in saves_format.h.
 //
 // Reading is done on the Link's own copy of the file (/saves/SS_SAVE.BIN, taken by main.cpp every time the SAROO's
-// menu comes back). Writing is the delicate part (docs/RE.md, "Saves"):
+// menu comes back). Writing is the delicate part (RE.md, "Saves"):
 //   - the SAROO keeps the file open from power-on to power-off. A file made anew under it (cart_store) has it
 //     writing into clusters that are no longer the file's, so the card is only ever patched in place (cart_patch),
 //     one game's 64 KB area at a time, and never the index nor past the file's end. A game with no area yet has to
