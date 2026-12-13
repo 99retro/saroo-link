@@ -15,6 +15,7 @@
 // happen, hence the rule that a frame is only evaluated on a snapshot holding everything that frame reads.
 #include <Arduino.h>
 #include <MD5Builder.h>
+#include <esp_heap_caps.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #include <esp_crt_bundle.h>
@@ -274,6 +275,12 @@ static bool start_game() {
     md5.calculate();
     int result = RC_NO_RESPONSE;
     rc_client_begin_load_game(rc, md5.toString().c_str(), on_done, &result);
+    if (result != RC_OK && result != RC_NO_GAME_LOADED) {  // no answer (network, memory for TLS): the game may be known
+        set_status("could not reach RetroAchievements, trying again (internal RAM: largest block " +
+                   String(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024) + " KB)");
+        delay(5000);
+        return false;
+    }
     if (result != RC_OK) return set_status("RetroAchievements does not know this game (" + md5.toString() + ")"), true;
     rc_client_user_game_summary_t summary;
     rc_client_get_user_game_summary(rc, &summary);

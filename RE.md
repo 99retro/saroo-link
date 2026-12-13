@@ -753,6 +753,16 @@ de 28800 bit/s. O que se viu:
 Nada disso põe o NetLink num console: o bitstream novo continua sem gravar (decisão do dono, recuperação só por
 JTAG) e nenhum jogo de NetLink foi aberto.
 
+**13/12 manhã, Daytona aberto pelo dono (console reiniciado).** A placa dizia "RetroAchievements does not know
+this game (fd304d…)" com o mesmo hash que deu o jogo 14555 na primeira noite. Log: `mbedtls_ssl_setup returned
+-0x7F00` (sem memória para o TLS): o framework põe o mbedtls na RAM interna (`CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC`)
+e as tarefas novas a deixaram curta. Correção: `mbedtls_platform_set_calloc_free` com PSRAM primeiro (o
+`esp_config.h` do framework define `MBEDTLS_PLATFORM_MEMORY` sem macro fixa, então dá em tempo de execução), e
+falha de rede no `rc_client_begin_load_game` (qualquer resultado que não seja `RC_NO_GAME_LOADED`) agora tenta de
+novo em vez de concluir "jogo desconhecido". Depois do OTA (só a placa reiniciou, o jogo seguiu): "Daytona USA:
+1/41 achievements" em 12 s. Aviso de teste com o jogo rodando: o desenhista rodou no console (357 entradas do agente
+por segundo, "quadro pintado" em 28 de 55 amostras em 4,6 s); se apareceu na TV, depende da confirmação do dono.
+
 ## 11. Próximo passo
 
 Precisa do **cartucho dentro do Saturn ligado**, com o cabo no Mac fazendo o papel do ESP32.

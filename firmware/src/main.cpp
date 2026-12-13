@@ -30,6 +30,8 @@
 #include "games_list.h"
 #include "mqtt.h"
 #include "netlink.h"
+#include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
 #include "popup.h"
 #include "ra.h"
 #include "saves.h"
@@ -483,7 +485,16 @@ static void page_saves() {
     done();
 }
 
+// TLS in the 8 MB of PSRAM. The framework allocates mbedtls in internal RAM, and with the tasks of saves, Drive,
+// files and the pop-up there was no room left for a handshake: RetroAchievements failed with -0x7F00 on
+// 13/12/2026 with Daytona running. Internal RAM stays the fallback.
+static void *tls_calloc(size_t n, size_t size) {
+    void *p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
 void setup() {
+    mbedtls_platform_set_calloc_free(tls_calloc, free);  // before any TLS connection
     Serial.begin(115200);
     log_lock = xSemaphoreCreateMutex();
     cart_lock = xSemaphoreCreateMutex();
