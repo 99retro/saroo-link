@@ -131,10 +131,12 @@ input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;borde
     <!-- ======== saves by game and Google Drive (src/saves.cpp, src/drive.cpp): markup, two rules and script, all of it here ======== -->
     <style>
     #sv.locked .w,#dr.locked .w{opacity:.4}
+    #sv-list{max-height:none}
     #sv-list li.g{margin-top:6px;border-bottom:var(--u) solid var(--k1)}
     #sv-list li.g .n{font:400 24px/1.1 var(--px)}
     #sv-list li:not(.g){padding-left:22px}
     #dr-digits{font-size:44px;letter-spacing:.08em;color:var(--gold);margin:4px 0}
+    @media(max-width:640px){#sv-list li,#dr-list li{flex-wrap:wrap}#sv-list .n,#dr-list .n{flex-basis:calc(100% - 40px)}#sv-list .v,#dr-list .v{flex:1}}  /* a phone: the name on a line of its own */
     </style>
     <section class="panel wide" id="sv">
       <h2><i style="background-image:var(--px-save)"></i><span data-t="sv-title">Saves by game</span></h2>

@@ -10,6 +10,7 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import ui_page  # noqa: E402
+import dev_saves  # noqa: E402
 
 RA = {"status": "NiGHTS into Dreams...: 12/48 achievements", "user": "someone", "game": "NiGHTS into Dreams...", "tracking": True, "unlocked": 12,
       "total": 48, "points": 95, "unlock": {"event_type": "unlocked", "title": "Sweet Dreams", "description": "Clear Spring Valley", "points": 5, "game": "NiGHTS into Dreams..."}}
@@ -33,7 +34,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/api/status":
+        if dev_saves.get(self.path):
+            self.send(dev_saves.get(self.path), "application/json")
+        elif self.path == "/api/status":
             self.send(json.dumps(STATUS), "application/json")
         elif self.path == "/api/games":
             self.send(json.dumps(GAMES), "application/json")
@@ -41,8 +44,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(ui_page.page(ROOT), "text/html; charset=utf-8")
 
     def do_POST(self):
-        print("POST", self.path, self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
-        self.send("ok", "text/plain")
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        print("POST", self.path, body[:200])
+        self.send(dev_saves.post(self.path, body) or "ok", "text/plain")
 
 
 if __name__ == "__main__":

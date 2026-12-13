@@ -1,5 +1,6 @@
 #!/bin/sh
-# The Link's save formats, checked on this computer (tools/saves_test.cpp).
+# The Link's save formats (tools/saves_test.cpp) and its reading of Google Drive's answers (tools/drive_test.cpp),
+# checked on this computer.
 #
 #   tools/saves_test.sh                  an image made by the test itself
 #   tools/saves_test.sh SS_SAVE.BIN      and a real file: the round trip on it, then against the SAROO's own
@@ -11,6 +12,8 @@ mkdir -p "$here/ra/build"
 test=$here/ra/build/saves_test
 c++ -std=c++17 -Wall -Wextra -Werror -o "$test" "$here/saves_test.cpp"
 "$test" ${1:+"$1"}
+c++ -std=c++17 -Wall -Wextra -Werror -o "$here/ra/build/drive_test" "$here/drive_test.cpp"  # the Drive's answers, read
+"$here/ra/build/drive_test"
 [ -n "$1" ] || exit 0
 
 tool=${SAROO:-$HOME/Github/SAROO}/tools/savetool
