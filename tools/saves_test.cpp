@@ -176,6 +176,17 @@ static void made_here() {
     CHECK(!memcmp(image + 2 * SS_AREA, older + SS_AREA, SS_AREA) && !memcmp(image, now.data(), 2 * SS_AREA));
     CHECK(ss_restore(image, size, older, older_size, nullptr, left) == 0 && left == 1);  // already the same
 
+    // Which area is the running game's: the one equal to what the console has in memory; when the console is
+    // ahead of the file, the one its header names; an area whose header names nobody cannot be told then.
+    Bytes memory(image + SS_AREA, image + 2 * SS_AREA);
+    CHECK(ss_running(image, size, memory.data(), SS_AREA) == 1 && ss_running(image, size, memory.data(), SS_BLOCK) == 1);
+    CHECK(ss_import(memory.data(), one, small.data(), small.size()) == SS_FULL);
+    CHECK(ss_delete(memory.data(), ss_find(memory.data(), "WHOLE")) && ss_running(image, size, memory.data(), SS_AREA) == 1);
+    memset(memory.data() + 0x20, 0, 16);
+    CHECK(ss_running(image, size, memory.data(), SS_AREA) == 0);
+    memset(memory.data(), 0, SS_AREA);
+    CHECK(ss_running(image, size, memory.data(), SS_AREA) == 0);
+
     char text[40];
     ss_text((const uint8_t *)"\xC4\xDE\xD7\xB7\xAD\xD7X\0junk", 10, text);  // Dracula X's comment on a real card
     CHECK(!strcmp(text, "\xEF\xBE\x84\xEF\xBE\x9E\xEF\xBE\x97\xEF\xBD\xB7\xEF\xBD\xAD\xEF\xBE\x97X"));

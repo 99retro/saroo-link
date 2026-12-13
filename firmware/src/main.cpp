@@ -30,6 +30,7 @@
 #include "mqtt.h"
 #include "netlink.h"
 #include "ra.h"
+#include "saves.h"
 #include "ui.h"
 #include "usb/usb_host.h"
 #include "esp_core_dump.h"
@@ -539,6 +540,7 @@ void setup() {
     web.on("/netlink", HTTP_POST, page_netlink);
     web.on("/saves", HTTP_POST, page_saves);
     web.serveStatic("/saves/", LittleFS, "/saves/");
+    saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
     web.begin();
     bridge.begin();
     xTaskCreate(bridge_task, "bridge", 8192, nullptr, 3, nullptr);
