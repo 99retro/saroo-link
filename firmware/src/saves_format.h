@@ -229,20 +229,6 @@ static inline int ss_import(uint8_t *area, const uint8_t *id, const uint8_t *bup
     return SS_OK;
 }
 
-// ---------------------------------------------------------------- the game that is running
-
-// The SAROO keeps the running game's area in the cartridge's memory and writes all of it back over the file's
-// whenever the game saves. Given that memory (its first n bytes; SS_BLOCK is enough to tell, SS_AREA to be sure),
-// the slot it belongs to: the area that is equal to it, or else the game its header names. 0: it cannot be told,
-// or the memory holds no formatted area (no game started yet, or one that has not asked for its saves).
-static inline int ss_running(const uint8_t *image, size_t size, const uint8_t *memory, size_t n) {
-    if (!ss_formatted(memory)) return 0;
-    for (int slot = 1, games = ss_games(image, size); slot <= games; slot++) {
-        if (!memcmp(image + slot * SS_AREA, memory, n)) return slot;
-    }
-    return memory[0x20] ? ss_find_game(image, size, memory + 0x20) : 0;
-}
-
 // ---------------------------------------------------------------- a copy back
 
 // Every game of src that dst also has an area for gets its area as src has it. An area src never formatted, one

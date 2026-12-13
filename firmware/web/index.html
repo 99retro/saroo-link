@@ -147,7 +147,7 @@ input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;borde
         <button class="btn w" type="button" id="sv-whole"><i class="c"></i><span data-t="sv-put-file">A file to card</span></button>
       </div>
       <input type="file" id="sv-pick" hidden>
-      <p class="note" data-t="sv-note">Each game on the card has its own save area. A .BUP is one save, the file that save sites and tools such as Pseudo Saturn Kai use: take one of yours out, or put somebody else's into a game with "+ .BUP". The card can only be changed while a game is running, and never the saves of that very game: start another one for that. Afterwards, switch the Saturn off and on. What the card had before each change stays on the Link as the previous copy.</p>
+      <p class="note" data-t="sv-note">Each game on the card has its own save area. A .BUP is one save, the file that save sites and tools such as Pseudo Saturn Kai use: take one of yours out, or put somebody else's into a game with "+ .BUP". The card is only changed with the SAROO's menu on the screen: a game that is running would write its own saves back over the change. A game that is not in this list yet has no area: start it once through the SAROO and come back to the menu. What the card had before each change stays on the Link as the previous copy.</p>
     </section>
 
     <section class="panel wide" id="dr">
@@ -198,7 +198,7 @@ input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;borde
           const about = game.state == "damaged" ? t("sv-is-damaged") : game.state == "empty" ? t("sv-is-empty") : t("sv-free").replace("%s", game.free);
           const add = make("button", "tool w", "+ .BUP");
           add.onclick = () => pick(game.slot);
-          row(ul, "g", "disc", title(game.id), (sv.running == game.slot ? t("sv-is-running") + " · " : "") + about).append(add);
+          row(ul, "g", "disc", title(game.id), about).append(add);
           for (const save of game.saves) {
             const out = make("a", "tool", ".BUP"), del = make("button", "tool w", "X");
             out.href = "/api/saves/bup?slot=" + game.slot + "&block=" + save.block;

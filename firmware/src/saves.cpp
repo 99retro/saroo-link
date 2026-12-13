@@ -1,21 +1,17 @@
 // The saves on the page: what is inside the card's save file, a save out as a .BUP, somebody else's .BUP in,
-// a save deleted, a whole copy back onto the card. The formats are in saves_format.h.
+// a save deleted, a copy's saves back onto the card. The formats are in saves_format.h.
 //
-// Reading is done on the Link's own copy of the file (/saves/SS_SAVE.BIN, taken by main.cpp when a game starts).
-// Writing is the delicate part, because the SAROO is using that file while we change it (docs/RE.md, "Saves"):
-//   - it keeps the file open from power-on to power-off, and the only way in we have is the monitor's fput,
-//     which empties the file and writes all of it again. The file must come back with the same length, so that
-//     it lands on the same clusters and the SAROO's open handle still describes it: an edit never adds or removes
-//     a game's area. A game with no area yet has to be started once on the console first.
-//   - the running game's area lives in the cartridge's memory and goes back over the file's, whole, every time the
-//     game saves: an edit there would be undone without a word. That area is refused, and what is written for it
-//     is what the console has in memory, so that nothing the game saved is ever taken back.
-//   - a game may save while the card is being written. The memory is looked at again afterwards; if it moved, the
-//     card is written once more with the newer area.
+// Reading is done on the Link's own copy of the file (/saves/SS_SAVE.BIN, taken by main.cpp every time the SAROO's
+// menu comes back). Writing is the delicate part (docs/RE.md, "Saves"):
+//   - the SAROO keeps the file open from power-on to power-off. A file made anew under it (cart_store) has it
+//     writing into clusters that are no longer the file's, so the card is only ever patched in place (cart_patch),
+//     one game's 64 KB area at a time, and never the index nor past the file's end. A game with no area yet has to
+//     be started once on the console: that is when the SAROO gives it one.
+//   - a running game has its area in the cartridge's memory and writes it back over the file's, whole, every time
+//     it saves. So the card is only changed in the SAROO's menu (cart_files_ok), where nothing is loaded; the game
+//     reads its area from the card when it starts.
 // Every write: the card's file as it is now -> kept here as the current copy (the one before becomes "previous")
-// -> changed in memory -> fput -> read back and compared -> kept as the current copy.
-// After any of this the console should be switched off and on before playing on (the page says so): that is when
-// the SAROO opens the file anew.
+// -> changed in memory -> each area that differs patched and read back -> kept as the current copy.
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <MD5Builder.h>
@@ -28,14 +24,14 @@
 #include "saves_format.h"
 
 static const char CARD[] = "/SAROO/SS_SAVE.BIN", NOW[] = "/saves/SS_SAVE.BIN", BEFORE[] = "/saves/previous.bin";
-static const uint32_t SAVINFO = 0x610A4000;  // the running game's area in the cartridge's memory (the Saturn's 0x020A4000)
-// ponytail: a file of up to 4 MiB, the index and 63 games, held whole in PSRAM. A card that has seen more games
-// than that is refused; then work on one area at a time (and the Link's flash, which keeps two copies, needs a look too).
+// ponytail: a file of up to 4 MiB, the index and 63 games, held whole in PSRAM (twice while it is being changed).
+// A card that has seen more games than that is refused; then work on one area at a time (and the Link's flash,
+// which keeps two copies, needs a look too).
 static const size_t ROOM = 64 * SS_AREA;
 
 static WebServer *web;
 static SemaphoreHandle_t lock;  // one request at a time: the copies on the Link's flash and the buffers below
-static uint8_t *memory;         // twice SS_AREA: the running game's area before a write and after it
+static uint8_t *memory;         // SS_AREA: an area read back from the card
 static SsSave *listed;          // room for every save an area can hold
 
 struct Bytes {
@@ -108,21 +104,13 @@ static bool feed(uint8_t *dst, uint32_t n, void *ctx) {
     return true;
 }
 
-static bool same(const uint8_t *chunk, uint32_t n, void *ctx) {
-    Cursor *with = (Cursor *)ctx;
-    bool ok = with->at + n <= with->size && !memcmp(chunk, with->data + with->at, n);
-    with->at += n;
-    return ok;
-}
-
-// The whole file onto the card and read back. Twice at most: after a transfer that died the monitor may still be
-// waiting for the file's bytes (it gives up after 3 s of silence), so it is brought back to its prompt first.
-static bool put_card(const uint8_t *data, size_t n) {
+// One game's area into the card's file, in place, and read back. Twice at most: after a transfer that died the
+// monitor may still be waiting for bytes (it gives up after 3 s of silence), so it is brought back to its prompt first.
+static bool put_area(const uint8_t *card, int slot) {
     for (int attempt = 0; attempt < 2; attempt++) {
-        Cursor out = {data, 0, n}, back = {data, 0, n};
-        uint32_t bytes = 0;
-        if (cart_store(CARD, n, feed, &out) && cart_file(CARD, same, &back, bytes) && bytes == n) return true;
-        logf("saves: the card did not take the file (attempt %d)", attempt + 1);
+        Cursor out = {card + slot * SS_AREA, 0, SS_AREA};
+        if (cart_patch(CARD, slot * SS_AREA, SS_AREA, feed, &out) && cart_fread(CARD, slot * SS_AREA, memory, SS_AREA) && !memcmp(memory, card + slot * SS_AREA, SS_AREA)) return true;
+        logf("saves: the card did not take area %d (attempt %d)", slot, attempt + 1);
         cart_cmd("", nullptr, 6000);
         cart_cmd("", nullptr, 1000);
     }
@@ -156,14 +144,13 @@ static String shown(const uint8_t *raw, int n) {
     return text;
 }
 
-// The change, made on the file as the card has it. held: the areas that may not be touched.
-static Said apply(const Change &change, uint8_t *card, size_t size, const bool *held) {
+// The change, made on the file as the card has it. Never the index, never the size.
+static Said apply(const Change &change, uint8_t *card, size_t size) {
     if (change.kind == RESTORE) {
-        int left, n = ss_restore(card, size, change.file, change.size, held, left);
+        int left, n = ss_restore(card, size, change.file, change.size, nullptr, left);
         return {n ? 200 : 409, n ? "restored" : "nothing", n, left};
     }
     if (change.slot < 1 || change.slot > ss_games(card, size)) return {409, "no-area", 0, 0};
-    if (held[change.slot]) return {409, "running", 0, 0};
     uint8_t *area = card + change.slot * SS_AREA;
     if (change.kind == IMPORT) {
         int result = ss_import(area, card + change.slot * 16, change.file, change.size);
@@ -176,42 +163,24 @@ static Said apply(const Change &change, uint8_t *card, size_t size, const bool *
     return {409, "changed", 0, 0};
 }
 
-// With the monitor taken: read the card, change, write, check. card is the caller's to free.
-static Said work(const Change &change, Bytes &card) {
+// With the monitor taken: read the card, change, patch the areas that differ, check. card and before are the
+// caller's to free.
+static Said work(const Change &change, Bytes &card, uint8_t *&before) {
     uint32_t bytes;
     if (!cart_file(CARD, grow, &card, bytes)) return cart_cmd("", nullptr, 3000), Said{500, "read-failed", 0, 0};
-    if (!ss_intact(card.data, card.size)) {
-        // Cut short by a write that died, or not a save file at all: nothing to edit and nothing worth keeping. A
-        // whole copy is the cure, and it goes as it is.
-        if (change.kind != RESTORE || !ss_intact(change.file, change.size)) return {409, "card-damaged", 0, 0};
-        if (!put_card(change.file, change.size)) return {500, "write-failed", 0, 0};
-        keep(change.file, change.size);
-        return {200, "replaced", ss_games(change.file, change.size), 0};
-    }
+    // Not a whole save file: nothing here can mend it (that would take making the file anew), the card reader can.
+    if (!ss_intact(card.data, card.size)) return {409, "card-damaged", 0, 0};
     keep(card.data, card.size);
-    if (!cart_read(SAVINFO, memory, SS_AREA)) return {500, "read-failed", 0, 0};
-    int games = ss_games(card.data, card.size), running = ss_running(card.data, card.size, memory, SS_AREA);
-    bool known = ss_formatted(memory);
-    if (known && !running) return {409, "unsettled", 0, 0};  // the console holds saves that are no area of the file: a save on its way, most likely
-    // No formatted area in memory: the running game has not asked for its saves yet, and when it does the SAROO
-    // formats the area in memory and writes it out. Which game that is cannot be told, but its area in the file is
-    // still unformatted too, so those are the ones to leave alone.
-    static bool held[ROOM / SS_AREA];
-    for (int slot = 1; slot <= games; slot++) held[slot] = known ? slot == running : !ss_formatted(card.data + slot * SS_AREA);
-    if (running) memcpy(card.data + running * SS_AREA, memory, SS_AREA);
-    Said said = apply(change, card.data, card.size, held);
+    if (!(before = (uint8_t *)ps_malloc(card.size))) return {500, "memory", 0, 0};
+    memcpy(before, card.data, card.size);
+    Said said = apply(change, card.data, card.size);
     if (said.status != 200) return said;
-    for (int pass = 0;; pass++) {
-        if (!put_card(card.data, card.size)) return {500, "write-failed", 0, 0};
-        uint8_t *after = memory + SS_AREA;
-        if (!cart_read(SAVINFO, after, SS_AREA) || !memcmp(memory, after, SS_AREA)) break;
-        // The game saved meanwhile. Its newer area goes out once; a game that keeps at it is told to the owner.
-        if (pass || !running) {
-            said.why = "saved-meanwhile";
-            break;
-        }
-        memcpy(memory, after, SS_AREA);
-        memcpy(card.data + running * SS_AREA, after, SS_AREA);
+    for (int slot = 1, games = ss_games(card.data, card.size); slot <= games; slot++) {
+        if (!memcmp(before + slot * SS_AREA, card.data + slot * SS_AREA, SS_AREA)) continue;
+        // A game started meanwhile: it may have this area in memory already. The areas written so far are whole and
+        // stay; the Link's copy is taken again when the menu is back.
+        if (!cart_files_ok()) return {409, "no-game", 0, 0};
+        if (!put_area(card.data, slot)) return {500, "write-failed", 0, 0};
     }
     keep(card.data, card.size);
     return said;
@@ -222,11 +191,13 @@ static Said commit(const Change &change) {
     if (!xSemaphoreTake(lock, pdMS_TO_TICKS(500))) return {409, "busy", 0, 0};
     Said said = {409, "busy", 0, 0};
     Bytes card = {};
+    uint8_t *before = nullptr;
     if (cart_take(5000)) {
-        said = work(change, card);
+        said = work(change, card, before);
         cart_give();
     }
     free(card.data);
+    free(before);
     xSemaphoreGive(lock);
     logf("saves: %s (%d)", said.why, said.status);
     return said;
@@ -234,19 +205,13 @@ static Said commit(const Change &change) {
 
 // ---------------------------------------------------------------- the page
 
-// {"files":bool,"previous":bool,"running":slot or 0,"games":[{"slot","id","state":"ok|empty|damaged","free",
+// {"files":bool,"previous":bool,"games":[{"slot","id","state":"ok|empty|damaged","free",
 //  "saves":[{"block","name","comment","language","date","size","blocks"}]}]}, from the Link's current copy.
 static void api_list() {
-    uint8_t head[SS_BLOCK] = {};
-    if (cart_files_ok() && cart_take(300)) {
-        if (!cart_read(SAVINFO, head, sizeof head)) memset(head, 0, sizeof head);
-        cart_give();
-    }
     Bytes file;
     xSemaphoreTake(lock, portMAX_DELAY);
     bool previous = LittleFS.exists(BEFORE), there = load(NOW, file);
-    String out = String("{\"files\":") + json((bool)cart_files_ok()) + ",\"previous\":" + json(previous) + ",\"running\":" +
-                 (there ? ss_running(file.data, file.size, head, sizeof head) : 0) + ",\"games\":[";
+    String out = String("{\"files\":") + json((bool)cart_files_ok()) + ",\"previous\":" + json(previous) + ",\"games\":[";
     for (int slot = 1, games = there ? ss_games(file.data, file.size) : 0; slot <= games; slot++) {
         const uint8_t *area = file.data + slot * SS_AREA;
         int n = ss_list(area, listed, SS_BLOCKS);
@@ -322,7 +287,7 @@ static void api_upload() {
 
 static void api_delete() { answer(commit({ERASE, (int)web->arg("slot").toInt(), (uint32_t)web->arg("block").toInt(), web->arg("name"), nullptr, 0})); }
 
-// POST /api/saves/restore?from=current|previous : one of the Link's two copies back onto the card.
+// POST /api/saves/restore?from=current|previous : the saves of one of the Link's two copies back onto the card.
 static void api_restore() {
     Bytes file;
     xSemaphoreTake(lock, portMAX_DELAY);
@@ -368,7 +333,7 @@ String saves_restore(const uint8_t *file, size_t size) {
 void saves_begin(WebServer &server) {
     web = &server;
     lock = xSemaphoreCreateMutex();
-    memory = (uint8_t *)ps_malloc(2 * SS_AREA);
+    memory = (uint8_t *)ps_malloc(SS_AREA);
     listed = (SsSave *)ps_malloc(SS_BLOCKS * sizeof(SsSave));
     if (!memory || !listed) return logf("saves: no PSRAM, the page's saves are off");
     web->on("/api/saves", HTTP_GET, api_list);
