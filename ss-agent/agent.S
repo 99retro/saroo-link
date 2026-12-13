@@ -72,6 +72,15 @@ launch:				! r4 = product id string, passed through
 	mov.l	@(LAUNCHES, r3), r2
 	add	#1, r2
 	mov.l	r2, @(LAUNCHES, r3)
+	mov	#0, r2			! a new game: nothing of the last one is still on its way. A RESET does not clear
+	mov.l	r2, @(HOOK_ON, r3)	! this memory: a deferral cut off by a freeze left RUNNING set, and every one
+	mov.l	r2, @(RUNNING, r3)	! after it skipped the work (13/12/2026: no copies, no reset, after a RESET)
+	mov.l	.pend, r1
+	mov	#PENDS, r0
+4:	mov.l	r2, @r1
+	dt	r0
+	bf/s	4b
+	add	#12, r1
 	mov.l	.setuint_ptr, r1	! from here on the game registers its VBlank handlers through us
 	mov.l	@r1, r2
 	mov.l	.setuint, r0

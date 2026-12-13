@@ -24,6 +24,7 @@ reset:				! r0-r3 only (the agent's hook contract); never returns
 	mov	#0, r0		! both ways in are taken back first, or the Saturn would come back to another reset
 	mov.l	.hook_on, r1
 	mov.l	r0, @r1
+	mov.l	r0, @(8, r1)	! and the agent's RUNNING: we run inside its deferred work, which never ends now
 	mov.l	.buttons0, r1
 	mov.l	r0, @r1
 	mov.l	.sf, r1

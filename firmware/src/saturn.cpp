@@ -9,6 +9,8 @@
 #include "saturn.h"
 #include "cart.h"
 #include "control_blob.h"
+#include <HTTPClient.h>
+#include <Preferences.h>
 
 static const uint32_t CONTROL_MCU = 0x61F20000, CONTROL_SS = 0x02F20000, VPAD = CONTROL_SS + 0x40, BUTTONS = CONTROL_MCU + 0x100, VCALLS = CONTROL_MCU + 0x104;
 static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
@@ -21,7 +23,7 @@ static const uint32_t PAD_A = 1 << 10, PAD_UP = 1 << 12, PAD_DOWN = 1 << 13, PAD
 static const int ROWS = 12;  // the SAROO's list: 12 games a page
 
 struct Job {
-    char action[8], arg[64];
+    char action[8], arg[160];
 };
 static QueueHandle_t jobs;
 
@@ -74,6 +76,22 @@ static bool wait_for(uint32_t counter, uint32_t ms) {
     return false;
 }
 
+// POSTs the URL set with action=button (a button pusher on the console's RESET, through Home Assistant or the
+// like). False when none is set or it did not answer 2xx.
+static bool button() {
+    Preferences prefs;
+    prefs.begin("saturn", true);
+    String url = prefs.getString("button");
+    prefs.end();
+    if (!url.length()) return false;
+    HTTPClient http;
+    http.begin(url);
+    int code = http.POST("");
+    http.end();
+    logf("saturn: asked for the RESET button: HTTP %d", code);
+    return code >= 200 && code < 300;
+}
+
 static bool reset() {
     if (!place()) return false;
     if (moving(VCALLS)) {
@@ -81,12 +99,12 @@ static bool reset() {
     } else if (moving(AGENT_CALLS)) {
         wr32(AGENT_HOOK, CONTROL_SS);  // ponytail: a pop-up shown right now would put its painter back; reset wins next time
         wr32(AGENT_HOOK_ON, 1);
-    } else {
+    } else if (!button()) {
         logf("saturn: frozen with its interrupts off (or off): only the console's reset button brings it back");
         return false;
     }
     delay(1500);  // the BIOS logo, then the SAROO's menu
-    if (!wait_for(VCALLS, 15000)) {
+    if (!wait_for(VCALLS, 30000)) {  // a pusher on the button takes a few seconds more
         logf("saturn: reset sent, the menu does not answer (not ssfirm v0.9, or a game started by itself?)");
         return false;
     }
@@ -160,8 +178,17 @@ static bool launch(const String &name) {
     // Page and row read before every press: a press the menu takes late can overshoot the last row and turn the
     // page (seen: page 1 row 5 for Daytona USA, row 5 of page 0), so the page is checked again each time.
     const uint32_t want_page = index / ROWS, want_row = index % ROWS;
-    for (int i = 0; i < 4 * ROWS && rd32(SEL_PAGE, page) && rd32(SEL_MENU + 4, row) && (page != want_page || row != want_row); i++) {
+    // The menu sometimes takes a press late: each press waits for the page or row to change (or 1 s) before the
+    // next is chosen, and the place is read again once things settle.
+    for (int i = 0; i < 4 * ROWS && rd32(SEL_PAGE, page) && rd32(SEL_MENU + 4, row); i++) {
+        if (page == want_page && row == want_row) {
+            delay(600);
+            uint32_t p2 = 0, r2 = 0;
+            if (rd32(SEL_PAGE, p2) && rd32(SEL_MENU + 4, r2) && p2 == want_page && r2 == want_row) break;
+            continue;
+        }
         press(page != want_page ? (page > want_page ? PAD_LT : PAD_RT) : row < want_row ? PAD_DOWN : PAD_UP);
+        for (uint32_t t = millis(), p2, r2; millis() - t < 1000 && rd32(SEL_PAGE, p2) && rd32(SEL_MENU + 4, r2) && p2 == page && r2 == row;) delay(50);
         delay(150);  // the menu redraws a turned page before it reads the pad again
     }
     if (!rd32(SEL_PAGE, page) || !rd32(SEL_MENU + 4, row) || page * ROWS + row != (uint32_t)index)
@@ -176,15 +203,53 @@ static bool launch(const String &name) {
     return false;
 }
 
+// A game that froze with its interrupts off is brought back only by the console's RESET button. The Link watches
+// for it (neither the agent nor the menu's controller called for FROZEN_MS) and asks for the button at a URL the
+// user set (POST /saturn action=button&name=<url>, e.g. a Home Assistant webhook that runs a button pusher), then
+// waits for the menu and starts the game it last started again. Pressed again if nothing comes back, up to 3 times.
+static const uint32_t FROZEN_MS = 30000, BACK_MS = 90000;
+static String last_game;
+
+static uint32_t presses;
+
+static void watch() {
+    static uint32_t calls, vcalls, still_since = millis(), pressed_at;
+    uint32_t a, v;
+    if (!cart_ready || !rd32(AGENT_CALLS, a) || !rd32(VCALLS, v)) return;
+    if (a != calls || v != vcalls) {  // alive: in a game (agent) or in the menu (its controller)
+        calls = a, vcalls = v, still_since = millis();
+        if (presses) {
+            logf("saturn: back after the RESET button");
+            presses = 0;
+            if (last_game.length()) launch(last_game);
+        }
+        return;
+    }
+    if (millis() - still_since < FROZEN_MS || (presses && millis() - pressed_at < BACK_MS) || presses >= 3) return;
+    logf("saturn: frozen for %lu s", (unsigned long)((millis() - still_since) / 1000));
+    presses++, pressed_at = millis();
+    if (!button()) logf("saturn: no RESET button set (action=button), only someone at the console can help"), presses = 3;
+}
+
 static void saturn_task(void *) {
     for (Job job;;) {
-        xQueueReceive(jobs, &job, portMAX_DELAY);
-        if (!cart_ready) {
+        if (!xQueueReceive(jobs, &job, pdMS_TO_TICKS(5000))) {
+            watch();
+            continue;
+        }
+        if (!strcmp(job.action, "button")) {
+            Preferences prefs;
+            prefs.begin("saturn");
+            prefs.putString("button", job.arg);
+            prefs.end();
+            logf("saturn: RESET button %s", job.arg[0] ? "set" : "cleared");
+            presses = 0;  // try again with it
+        } else if (!cart_ready) {
             logf("saturn: no SAROO on the cable");
         } else if (!strcmp(job.action, "reset")) {
             reset();
         } else if (!strcmp(job.action, "launch")) {
-            launch(job.arg);
+            if (launch(job.arg)) last_game = job.arg;
         } else if (!strcmp(job.action, "press")) {
             place() && press(strtoul(job.arg, nullptr, 0) & 0xFFFF);
         }
@@ -197,7 +262,7 @@ void saturn_begin() {
 }
 
 bool saturn_do(const String &action, const String &arg) {
-    if (action != "reset" && action != "launch" && action != "press") return false;
+    if (action != "reset" && action != "launch" && action != "press" && action != "button") return false;
     Job job = {};
     strlcpy(job.action, action.c_str(), sizeof job.action);
     strlcpy(job.arg, arg.c_str(), sizeof job.arg);

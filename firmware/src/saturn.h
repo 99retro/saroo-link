@@ -4,5 +4,6 @@
 
 void saturn_begin();
 // From any task; done in the background, what happened goes to the log. action: "reset", "launch" (arg: part of
-// the game's name as the SAROO's list shows it), "press" (arg: the menu's button bits, e.g. 0x0400 for A).
+// the game's name as the SAROO's list shows it), "press" (arg: the menu's button bits, e.g. 0x0400 for A),
+// "button" (arg: a URL POSTed to press the console's RESET button when a game freezes; empty: none).
 bool saturn_do(const String &action, const String &arg);

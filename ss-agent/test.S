@@ -124,8 +124,14 @@ _start:
 	expect	23, bios_setuint, fake_setuint
 
 	put	ctl+ENABLED, 1		! game without a stock handler
+	put	ctl+RUNNING, 1		! left over from a game that froze, through a RESET
+	put	ctl+48, 1
+	put	pend+84, 1
 	li	0x06002020, r4
 	call	launch
+	expect	61, ctl+RUNNING, 0
+	expect	62, ctl+48, 0
+	expect	63, pend+84, 0
 	expect	10, seen_id, 0x06002020
 	expect	11, cheat_addres, agent
 	expect	12, patched, 1

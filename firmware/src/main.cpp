@@ -482,9 +482,9 @@ static void page_popup() {  // the box over the game, to try it without waiting 
     done();
 }
 
-static void page_saturn() {  // POST action=reset | launch&name=Daytona | press&buttons=0x0400
+static void page_saturn() {  // POST action=reset | launch&name=Daytona | press&buttons=0x0400 | button&name=<url>
     if (!saturn_do(web.arg("action"), web.arg("action") == "press" ? web.arg("buttons") : web.arg("name"))) {
-        web.send(400, "text/plain", "action: reset, launch (name) or press (buttons)");
+        web.send(400, "text/plain", "action: reset, launch (name), press (buttons) or button (name: URL that presses RESET)");
         return;
     }
     done();
