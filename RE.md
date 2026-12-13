@@ -763,6 +763,21 @@ novo em vez de concluir "jogo desconhecido". Depois do OTA (só a placa reinicio
 1/41 achievements" em 12 s. Aviso de teste com o jogo rodando: o desenhista rodou no console (357 entradas do agente
 por segundo, "quadro pintado" em 28 de 55 amostras em 4,6 s); se apareceu na TV, depende da confirmação do dono.
 
+### Tarde de 13/12/2026: custo do pop-up medido no console (Daytona USA)
+
+Medido com o contador de linhas do VDP2 (VCNT em 0x25F8000A conta meia-linha: 2 por linha) lido antes e depois do desenho, dentro do pintor:
+
+| Operação | Custo |
+|---|---|
+| escrita de 16 bits no framebuffer do VDP1 | ~2 µs (4480 escritas = 140 linhas, 9 ms) |
+| escrita de 32 bits no framebuffer do VDP1 | ~0,25 µs (2240 escritas = 9 linhas) |
+| leitura de 32 bits da SDRAM do cartucho (sem cache) | ~4,6 µs (2240 leituras ≈ 161 linhas) |
+
+- Leitura de 2240 longs do cartucho + 2240 escritas no framebuffer passou de um quadro dentro da interrupção e **travou o jogo** (o agente parou de ser chamado). O FRC do SH-2 não serve de relógio: o jogo o zera por comparação.
+- Daytona roda a 20 quadros/s (o pintor desenhou ~20 vezes por segundo).
+- O pintor novo (popup.S) lê ~362 longs e faz 4800 escritas de 32 bits por quadro (~3 ms): caixa 240×40, insígnia 32×32 em 16 cores (paleta copiada para a pilha), texto 1 bit por pixel com uma cor por linha.
+- A caixa ficava por trás do HUD porque o HUD do Daytona está nas camadas do VDP2. Agora o pintor mantém a janela 0 do VDP2 sobre a caixa (WPSX0..WPEY0; X em bits 9-1 na resolução normal) com W0E=1/W0A=0 em NBG0-3 e RBG0 (WCTLA=WCTLB=0x0202, WCTLC=0x0002): essas camadas ficam transparentes só dentro da caixa (conferido em vdp2_render.cpp do Mednafen). Os registradores do VDP2 não se leem; ao fechar, o pintor escreve 0 nos WCTL por alguns quadros (`closing`) antes de o Link desligar o gancho.
+
 ## 11. Próximo passo
 
 Precisa do **cartucho dentro do Saturn ligado**, com o cabo no Mac fazendo o papel do ESP32.
