@@ -37,12 +37,19 @@ light and air vents over the antenna. No screws, no supports.
 
 ![The shell with the cable plugged in](cartridge/preview_front.jpg)
 
-Two halves, 112.8 by 80 by 16.8 mm, split at the back face of the board. The board has no mounting
-holes: it lies on ledges of the back half, two lugs go through its side notches, and ribs of the
-front half hold it down. Four M3 x 10 pan-head screws go in from the back (two at the connector-end
-corners, two through the notch lugs) and cut their own thread in the front half; a lip with a small
-snap bead lines up the top edge.
+Two halves, 113 by 80 by 17 mm (the Sega cartridge's own size), split at the back face of the board. The
+board has no mounting holes: it lies on ledges of the back half, two lugs go through its side notches,
+and ribs of the front half hold it down. As on a Sega cartridge, only two M3 x 10 pan-head screws go
+in from the back, at the connector end, and cut their own thread in the front half; the top is held by
+a lip on the front half with snap beads (0.35 mm) along the top edge and the upper sides.
 
+- **Front:** SAROO in the Sega logotype, Sega blue with a white rim (92 by 24 mm), and SAROO LINK
+  in white across the band above the reset and LED holes, the part that stays out of the console.
+  Inlaid 1 mm, printed face down: three filaments, ten changes.
+- **Back:** SEGA (56 by 18 mm) standing in a recessed panel 0.8 mm deep, its letters flush with the
+  face, as embossed lettering prints face down without supports.
+- The letters come from the free "SEGA" font on dafont.com (download it into `font_dl/SEGA.TTF`; it is
+  not in this repo); `marks.py` turns them into outlines.
 - **Micro-USB (J1):** opening in the right side (seen from the front, connector down), 12.5 mm
   along the cartridge by 8 mm through the thickness, centred on the receptacle. The receptacle's
   face is 4.3 mm inside the wall, so the plug's overmould enters the shell.
@@ -58,9 +65,9 @@ snap bead lines up the top edge.
 
 | File | What it is |
 |---|---|
-| `back.stl`, `front.stl` | the two halves, each with its outer face on the bed |
-| `back.gcode.3mf`, `front.gcode.3mf` | sliced for the A1: back 1 h 02 min, 25 g, **with supports** (under the two recessed strips); front 52 min, 26 g, no supports |
-| `build_case.py`, `extract_pcb.py`, `pcb.json` | the model (Blender, every dimension a named parameter at the top) and the board data it reads |
+| `back.stl`, `front.stl`, `front_blue.stl`, `front_white.stl` | the two halves, each with its outer face on the bed, and the two colours of the front marks in the same frame |
+| `back.gcode.3mf`, `front.gcode.3mf` | sliced for the A1 by `slice.sh`: back 58 min, 25 g, **with supports** under the two recessed strips only; front 1 h 23 min, 26 g black + 3.7 g blue + 3.3 g white, no supports |
+| `build_case.py`, `make_all.py`, `marks.py`, `extract_pcb.py`, `pcb.json` | the model (Blender, every dimension a named parameter at the top) and the board data it reads |
 | `fit_check.txt` | the numbers and the interference checks |
 
 ### Where the numbers come from
@@ -74,7 +81,7 @@ snap bead lines up the top edge.
 | Button S1, LEDs D1 to D3 | top side; (71.12, 66.04); (84.58, 57.84), (52.0, 66.0), (50.5, 66.0) | PcbDoc |
 | Mounting holes | none | PcbDoc |
 | Tallest parts | 3.0 both sides (inductors L2/L3 on top, micro-USB below) | PcbDoc footprints; heights of parts without a 3D body are typical values |
-| Outer shell | 113.0 x 80.0 x 17.0 (0.1 taken off each face) | measured on a published replica of the Sega cartridge (Printables 667358); an OpenSCAD case (hitomi2500/ss-cartridge-case) says 112 x 80 x 17.5 |
+| Outer shell | 113.0 x 80.0 x 17.0, as is | measured on a published replica of the Sega cartridge (Printables 667358); an OpenSCAD case (hitomi2500/ss-cartridge-case) says 112 x 80 x 17.5 |
 | Recessed strips | 10 to 11 wide, 2.8 to 3.0 deep, 53 to 55 long | same two models |
 | Mouth | 87.4 wide, 13.0 thick, about 12 deep | replica |
 | Finger edge inside the shell | 0.7 | OpenSCAD case |

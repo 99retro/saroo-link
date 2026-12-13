@@ -19,7 +19,7 @@ S1 = (71.12, 66.04)            # [PCB] reset button (top side)
 LEDS = [(52.0, 66.0), (50.5, 66.0), (84.58, 57.84)]   # [PCB] D2, D3, D1 (top side)
 TOP_H, BOT_H = 3.0, 3.0        # [PCB]/[EST] tallest part: top = inductors L2/L3 (CDRH5D28, 3.0), bottom = micro-USB. Headers J2/J3/J5 NOT fitted
 # ---- Saturn cartridge (outside) ---------------------------------------------------------------
-W, H, T = 112.8, 80.0, 16.8    # [WEB] official shell 113.0 x 80.0 x 17.0; 0.1 mm per face taken off for the print
+W, H, T = 113.0, 80.0, 17.0    # [WEB] official shell 113.0 x 80.0 x 17.0, exactly
 R_END, R_TOP = 1.0, 7.0        # [WEB] plan corner radii: connector end / top
 KEY_W, KEY_D, KEY_L = 11.0, 3.0, 54.0     # [WEB] recessed strips on the back face, both sides: width, depth, length from the connector end
 MOUTH_W, MOUTH_L = 87.6, 11.0  # [WEB] opening for the console's connector: inner width 87.4 (+0.1 per side), depth to the cross wall
@@ -36,9 +36,15 @@ SD_W, SD_Z = 16.0, 2.9         # microSD slot in the top edge: width, height bel
 SD_SCOOP = 9.0                 # radius of the finger scoop around the card (back half)
 HOLE_BTN, HOLE_LED = 3.2, 2.2  # hole over the reset button (press it with a toothpick), light holes over the LEDs
 SCREW_CLR, SCREW_PILOT, SCREW_HEAD, HEAD_DEPTH = 3.4, 2.7, 6.4, 2.4   # M3 x 10 pan head, self-tapping into the front half
-SCREWS = [(50.0, 6.5), (PCB_W / 2 - NOTCH_D + 2.9, FINGER_IN + sum(NOTCH_Y) / 2)]   # x (mirrored), y: connector-end corners [WEB], PCB notches
+SCREWS = [(50.0, 6.5), (PCB_W / 2 - NOTCH_D + 2.9, FINGER_IN + sum(NOTCH_Y) / 2)]   # x (mirrored), y: connector-end corners [WEB] (the only screws, as on a Sega cartridge), PCB notches (lugs and bosses, no screw)
+FONT = os.path.join(OUT, "font_dl", "SEGA.TTF")   # [WEB] dafont "SEGA" (2008): the Sega logotype as a font
+INLAY = 1.0                    # depth of the coloured mark in the front face (5 layers: white over black needs 1 mm)
+RIM = 0.8                      # white rim around the blue SAROO letters, as on the Sega logo
+LOGO_W, LOGO_Y = 92.0, 36.0    # SAROO: width, centre (y from the connector end)
+NAME_W, NAME_Y = 66.0, 73.5    # "SAROO LINK": width, centre: the band above the reset/LED holes, outside the console
+SEGA_W, SEGA_Y, PANEL_D, PANEL_M = 56.0, 40.0, 0.8, 3.0   # back: SEGA letters standing in a recessed panel (depth, margin)
 LIP_T, LIP_H, C_LIP = 0.8, 1.2, 0.15   # alignment lip of the front half inside the back half's wall (top edge and upper sides)
-BEAD = 0.25                    # snap bead on the lip along the top edge
+BEAD = 0.35                    # snap beads on the lip (top edge and upper sides): with screws only at the connector end, they hold the top shut
 NSEG = 16
 
 HW = W / 2; PX0 = -PCB_W / 2; PY0 = FINGER_IN            # PCB (x, y) -> shell: (x + PX0, y + PY0)
@@ -100,7 +106,7 @@ for s in (-1, 1):
     for sx, sy in SCREWS[1:]:                                                                        # lug through the PCB notch + its base
         add(back, box("lugbase", s * (sx - 4.4), s * (HW - WALL + E), sy - 5.2, sy + 5.2, WALL - E, ZB))
         add(back, box("lug", s * (PCB_W / 2 - NOTCH_D + C_PCB), s * (HW - WALL + E), PY0 + NOTCH_Y[0] + C_PCB, PY0 + NOTCH_Y[1] - C_PCB, ZB - E, ZT))
-    for sx, sy in SCREWS:
+    for sx, sy in SCREWS[:1]:
         cut(back, cyl("clr", s * sx, sy, SCREW_CLR, -1, T))
         cut(back, cyl("head", s * sx, sy, SCREW_HEAD, -1, KEY_D + HEAD_DEPTH))
 add(back, box("cross", -MOUTH_W / 2 - E, MOUTH_W / 2 + E, MOUTH_L, Y_MAIN, WALL - E, ZB))                  # closes the mouth, carries the tongue
@@ -110,7 +116,11 @@ for x0, x1 in ((-43.0, -20.0), (42.5, 50.0)):                                   
 Y_LIP = KEY_L + 6.0
 seat = prism("seat", [(x, max(y, Y_LIP)) for x, y in outline(WALL - LIP_T - C_LIP)], ZB - LIP_H - 0.1, ZB + 1)
 cut(back, seat)
-cut(back, box("bead", -30, 0, H - WALL + LIP_T + C_LIP - E, H - WALL + LIP_T + C_LIP + BEAD + 0.05, ZB - LIP_H / 2 - 0.3, ZB - LIP_H / 2 + 0.3))
+ZC = ZB - LIP_H / 2; YS = H - WALL + LIP_T; XS = HW - WALL + LIP_T                     # lip's outer faces
+BEAD_X = ((-HW + R_TOP + 1, X_SD - SD_W / 2 - 3.0), (X_SD + SD_W / 2 + 3.0, HW - R_TOP - 1))   # along the top edge, clear of the microSD slot
+BEAD_Y = (Y_LIP + 2.0, H - R_TOP - 1)                                                          # along the upper sides
+for x0, x1 in BEAD_X: cut(back, box("bead", x0, x1, YS + C_LIP - E, YS + C_LIP + BEAD + 0.05, ZC - 0.3, ZC + 0.3))
+for s in (-1, 1): cut(back, box("bead", s * (XS + C_LIP - E), s * (XS + C_LIP + BEAD + 0.05), *BEAD_Y, ZC - 0.3, ZC + 0.3))
 # openings
 usb = lambda n: box(n, PCB_W / 2 - 2.0 + PX0 + PCB_W / 2, HW + 1, Y_USB - USB_W / 2, Y_USB + USB_W / 2, Z_USB - USB_T / 2, Z_USB + USB_T / 2)
 cut(back, usb("usb"))
@@ -125,12 +135,13 @@ cut(front, box("tongue", -MOUTH_W / 2, MOUTH_W / 2, MOUTH_L - 1, Y_MAIN + 1, ZB 
 for s in (-1, 1):
     for sx, sy in SCREWS[1:]:                                                                        # boss over the notch: holds the PCB, takes the screw
         add(front, box("boss", s * (sx - 4.4), s * (HW - WALL + E), sy - 5.2, sy + 5.2, ZT + C_Z, T - WALL + E))
-    for sx, sy in SCREWS: cut(front, cyl("pilot", s * sx, sy, SCREW_PILOT, ZB - 1, T - 1.2))
+    for sx, sy in SCREWS[:1]: cut(front, cyl("pilot", s * sx, sy, SCREW_PILOT, ZB - 1, T - 1.2))
 for x0, x1 in ((-43.0, -20.0), (42.5, 50.0)):                                                          # hold-down ribs at the PCB's top edge
     add(front, box("rib", x0, x1, PY0 + PCB_H - 1.3, H - WALL + E, ZT + C_Z, T - WALL + E))
 lip = prism("lip", [(x, max(y, Y_LIP + 0.3)) for x, y in outline(WALL - LIP_T)], ZB - LIP_H, ZB + E)
 cut(lip, prism("lipin", [(x, max(y, Y_LIP - 1)) for x, y in outline(WALL)], ZB - LIP_H - 1, ZB + 1))
-add(lip, box("bead", -29.7, -0.3, H - WALL + LIP_T - E, H - WALL + LIP_T + C_LIP + BEAD, ZB - LIP_H / 2 - 0.25, ZB - LIP_H / 2 + 0.25))
+for x0, x1 in BEAD_X: add(lip, box("bead", x0 + 0.3, x1 - 0.3, YS - E, YS + C_LIP + BEAD, ZC - 0.25, ZC + 0.25))
+for s in (-1, 1): add(lip, box("bead", s * (XS - E), s * (XS + C_LIP + BEAD), BEAD_Y[0] + 0.3, BEAD_Y[1] - 0.3, ZC - 0.25, ZC + 0.25))
 cut(lip, box("sdgap", X_SD - SD_W / 2 - 1.5, X_SD + SD_W / 2 + 1.5, H - 10, H + 1, 0, T))                   # no lip across the microSD slot
 add(front, lip)
 cut(front, usb("usb"))
@@ -138,6 +149,32 @@ bx, by = S1; cut(front, cyl("btn", bx + PX0, by + PY0, HOLE_BTN, ZT, T + 1))
 (l2, l3, l1) = LEDS
 cut(front, box("led23", l3[0] + PX0 - HOLE_LED / 2, l2[0] + PX0 + HOLE_LED / 2, l2[1] + PY0 - HOLE_LED / 2, l2[1] + PY0 + HOLE_LED / 2, ZT, T + 1))
 cut(front, cyl("led1", l1[0] + PX0, l1[1] + PY0, HOLE_LED, ZT, T + 1))
+
+# ---- marks: SAROO in Sega blue with a white rim and "SAROO LINK" in white, inlaid in the front face; SEGA standing in a panel on the back
+import subprocess
+json.dump(dict(LOGO_W=LOGO_W, LOGO_Y=LOGO_Y, RIM=RIM, NAME_W=NAME_W, NAME_Y=NAME_Y, SEGA_W=SEGA_W, SEGA_Y=SEGA_Y, PANEL_M=PANEL_M), open(os.path.join(OUT, "marks_in.json"), "w"))
+subprocess.run(["uv", "run", "-q", "--with", "shapely", "--with", "matplotlib", "python", os.path.join(OUT, "marks.py")], check=True)
+MK = json.load(open(os.path.join(OUT, "marks.json")))
+from mathutils import Vector, geometry
+def extrude(name, polys, z0, z1):     # polygons with holes -> one prism each
+    bm = bmesh.new()
+    for ext, holes in polys:
+        rings = [ext] + holes; flat = [p for r in rings for p in r]
+        vb = [bm.verts.new((x, y, z0)) for x, y in flat]; vt = [bm.verts.new((x, y, z1)) for x, y in flat]
+        for a, b, c in geometry.tessellate_polygon([[Vector((x, y, 0)) for x, y in r] for r in rings]):
+            bm.faces.new((vb[c], vb[b], vb[a])); bm.faces.new((vt[a], vt[b], vt[c]))
+        o = 0
+        for r in rings:
+            n = len(r)
+            for i in range(n): bm.faces.new((vb[o + i], vb[o + (i + 1) % n], vt[o + (i + 1) % n], vt[o + i]))
+            o += n
+    return obj_from_bm(name, bm)
+blue = extrude("blue", MK["blue"], T - INLAY, T)
+white = extrude("white", MK["white"], T - INLAY, T)
+cut(front, extrude("pocket", MK["pocket"], T - INLAY, T + 1))
+cut(back, extrude("panel", MK["panel"], -1, PANEL_D))
+rim_sz, name_sz, (sw, sh) = MK["size"]["rim"], MK["size"]["name"], MK["size"]["sega"]
+def size(o): return [max(v.co[i] for v in o.data.vertices) - min(v.co[i] for v in o.data.vertices) for i in range(2)]
 
 # ---- board mock-up from the PCB file (fit check + renders): every component as a box -----------
 HGT = {"C0603": 0.9, "R0603": 0.6, "C1206": 1.8, "SMA": 2.4, "CDRH5D28": 3.0, "OSC_5032": 1.3, "SMD3225": 0.8, "R0805": 1.0, "D0603": 0.9, "DGG048": 1.2,
@@ -177,11 +214,13 @@ P(f"micro-USB opening y {Y_USB-USB_W/2:.2f}..{Y_USB+USB_W/2:.2f} ({USB_W}), z {Z
 P(f"  vs the console  lower edge of the opening is {Y_USB-USB_W/2-INSERT:+.2f} mm from the estimated console surface (y={INSERT}); a 10.8 mm plug: {Y_USB-5.4-INSERT:+.2f} mm")
 P(f"microSD slot      x {X_SD-SD_W/2:.2f}..{X_SD+SD_W/2:.2f} ({SD_W}), z {ZB-SD_Z:.2f}..{ZB:.2f}, top edge; card end {H-PY0-PCB_H-SD_OUT:.2f} mm inside the edge, scoop {SD_SCOOP} radius, 5 deep")
 P(f"front face holes  reset S1 dia {HOLE_BTN} at ({S1[0]+PX0:.2f}, {S1[1]+PY0:.2f}); LEDs D2+D3 slot at ({(l2[0]+l3[0])/2+PX0:.2f}, {l2[1]+PY0:.2f}), D1 dia {HOLE_LED} at ({l1[0]+PX0:.2f}, {l1[1]+PY0:.2f})")
-P(f"screws            4 x M3 x 10 from the back at x=+-{SCREWS[0][0]} y={SCREWS[0][1]} and x=+-{SCREWS[1][0]:.2f} y={SCREWS[1][1]:.2f}; head seat z={KEY_D+HEAD_DEPTH}, pilot dia {SCREW_PILOT} to z={T-1.2:.1f} ({T-1.2-ZT-C_Z:.1f} mm of thread in the notch bosses)")
+P(f"screws            2 x M3 x 10 from the back at x=+-{SCREWS[0][0]} y={SCREWS[0][1]} (connector end); head seat z={KEY_D+HEAD_DEPTH}, pilot dia {SCREW_PILOT} to z={T-1.2:.1f}; top held by snap beads {BEAD} on the lip, top edge x {BEAD_X} and sides y {BEAD_Y[0]:.1f}..{BEAD_Y[1]:.1f}")
+P(f"front marks       SAROO {size(blue)[0]:.1f} x {size(blue)[1]:.1f} at y={LOGO_Y} (blue; with the white rim {rim_sz[0]:.1f} x {rim_sz[1]:.1f}); SAROO LINK {name_sz[0]:.1f} x {name_sz[1]:.1f} at y={NAME_Y} (white); inlaid {INLAY}")
+P(f"back mark         SEGA {sw:.1f} x {sh:.1f} at y={SEGA_Y}, letters flush with the face in a panel {sw+2*PANEL_M:.1f} x {sh+2*PANEL_M:.1f} x {PANEL_D} deep")
 P(f"PCB located by    2 lugs in the side notches, {C_PCB} clearance per side; held between back ledges (z={ZB:.2f}) and front ribs ({C_Z} above the top face)")
-for o in (back, front, board, card, plug):
+for o in (back, front, blue, white, board, card, plug):
     v, nm = stats(o); P(f"mesh {o.name:6s} volume {v/1000:7.3f} cm3  non-manifold edges {nm}  bbox {bb(o)}")
-for a, b in ((back, front), (back, board), (front, board), (back, card), (front, card), (back, plug), (front, plug)):
+for a, b in ((front, blue), (front, white), (blue, white), (back, front), (back, board), (front, board), (back, card), (front, card), (back, plug), (front, plug)):
     P(f"overlap {a.name}/{b.name:6s} {overlap(a, b):.4f} mm3")
 open(os.path.join(OUT, "fit_check.txt"), "w").write("\n".join(rep) + "\n"); print("\n".join(rep))
 
@@ -200,3 +239,5 @@ def export(name, objs):
     print("export", name, bb(tmp)); bpy.data.objects.remove(tmp, do_unlink=True)
 export("back.stl", [(back, False, 0)])
 export("front.stl", [(front, True, 0)])
+export("front_blue.stl", [(blue, True, 0)])
+export("front_white.stl", [(white, True, 0)])
