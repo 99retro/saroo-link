@@ -17,7 +17,7 @@ static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
 // ssfirm v0.9's menus in the SDRAM (MENU_DESC: num +0, current +4, handle +0x4CC). The SH-2's cache writes
 // through, so what the menu writes is there to read: every step is checked, nothing is pressed blind.
 static const uint32_t MAIN_MENU = 0x61016968, SEL_MENU = 0x61016E40, SEL_PAGE = 0x61011768, HANDLE = 0x4CC, SEL_HANDLE = 0x02001C04;
-static const uint32_t PAD_A = 1 << 10, PAD_UP = 1 << 12, PAD_DOWN = 1 << 13, PAD_RT = 1 << 7, RESET_BIT = 0x80000000;
+static const uint32_t PAD_A = 1 << 10, PAD_UP = 1 << 12, PAD_DOWN = 1 << 13, PAD_RT = 1 << 7, PAD_LT = 1 << 3, RESET_BIT = 0x80000000;
 static const int ROWS = 12;  // the SAROO's list: 12 games a page
 
 struct Job {
@@ -157,8 +157,13 @@ static bool launch(const String &name) {
     if (!until(SEL_MENU + HANDLE, [](uint32_t h) { return h == SEL_HANDLE; }, 8000) || !until(SEL_MENU, [](uint32_t n) { return n > 0; }, 8000))
         return logf("saturn: the game list did not open (categories on the card?)"), false;
     delay(300);
-    for (int i = 0; i < 8 && rd32(SEL_PAGE, page) && page != (uint32_t)(index / ROWS); i++) press(PAD_RT);
-    for (int i = 0; i < 2 * ROWS && rd32(SEL_MENU + 4, row) && row != (uint32_t)(index % ROWS); i++) press(row < (uint32_t)(index % ROWS) ? PAD_DOWN : PAD_UP);
+    // Page and row read before every press: a press the menu takes late can overshoot the last row and turn the
+    // page (seen: page 1 row 5 for Daytona USA, row 5 of page 0), so the page is checked again each time.
+    const uint32_t want_page = index / ROWS, want_row = index % ROWS;
+    for (int i = 0; i < 4 * ROWS && rd32(SEL_PAGE, page) && rd32(SEL_MENU + 4, row) && (page != want_page || row != want_row); i++) {
+        press(page != want_page ? (page > want_page ? PAD_LT : PAD_RT) : row < want_row ? PAD_DOWN : PAD_UP);
+        delay(150);  // the menu redraws a turned page before it reads the pad again
+    }
     if (!rd32(SEL_PAGE, page) || !rd32(SEL_MENU + 4, row) || page * ROWS + row != (uint32_t)index)
         return logf("saturn: could not reach %s in the list (page %lu row %lu)", game.c_str(), (unsigned long)page, (unsigned long)row), false;
     press(PAD_A);

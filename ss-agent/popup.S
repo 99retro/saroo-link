@@ -56,7 +56,17 @@
 	.section .text
 	.global popup, closing, state, data
 popup:				! may use r0-r3 (the agent's contract), keeps everything else
+	mov.l	.stats, r1	! diagnosis: calls, and the last EDSR (high half) and MODR seen
+	mov.l	@r1, r0
+	add	#1, r0
+	mov.l	r0, @r1
 	mov.l	.edsr, r2
+	mov.w	@(6, r2), r0
+	extu.w	r0, r3
+	mov.w	@r2, r0
+	shll16	r0
+	or	r3, r0
+	mov.l	r0, @(4, r1)
 	mov.w	@(6, r2), r0	! MODR
 	tst	#7, r0
 	bf	9f
@@ -288,4 +298,4 @@ fill:				! r7 longs of r0 at r5
 closing:	.long 0, 0	! set by the Link before it turns the hook off
 state:		.long 0, 0	! painting now; this frame painted
 data:		.space 0x598
-stats:		.long 0, 0, 0	! the last VBlank-in: interrupted PC, its SR; paints done (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
+stats:		.long 0, 0, 0	! hook calls; the last EDSR << 16 | MODR; paints done (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
