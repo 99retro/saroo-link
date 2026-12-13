@@ -36,20 +36,18 @@
 	.equ CALLS,    44	! times the agent was entered: tells the MCU side the hook is alive without a snapshot
 	.equ HOOK_ON,  48	! the MCU side has something of its own to run in here (the pop-up painter, ss-popup):
 	.equ HOOK,     52	! its address goes in first and HOOK_ON after
-	.equ DEFERRED, 56	! the work is on its way out of the interrupt (see deferred)
-	.equ ORIG_PC,  60	! where the interrupted code goes on, meanwhile
-	.equ DEFERS,   64	! diagnosis (not placed by the MCU side; it zeroes them): deferrals made,
-	.equ RUNS,     68	! deferred entered, the stack it ran on (+72), deferred finished (ENDS),
-	.equ ENDS,     76	! deferrals given up (LOST), the frame of the last deferral (FRAME, 12 longs)
-	.equ LOST,     80
-	.equ FRAME,    84
+	.equ RUNNING,  56	! deferred is doing the work (the hook and the copy)
+	.equ DEFERS,   64	! diagnosis: deferrals made, work runs started (RUNS) and finished (ENDS)
+	.equ RUNS,     68
+	.equ ENDS,     76
+	.equ PENDS,    8	! places in `pend`: (stack deferred starts on, the PC it replaced, CALLS when made)
 	.equ SETUINT,  0x06000300	! BIOS pointer: void SYS_SETUINT(vector, handler)
 	.ifndef THROUGH		! the self-test runs without the mirror (qemu user mode has no such thing)
 	.equ THROUGH,  0x20000000
 	.endif
 
 	.section .text
-	.global launch, agent, agent_chain, setuint, tramp40, tramp41, ctl, list, snap
+	.global launch, agent, agent_chain, setuint, tramp40, tramp41, ctl, pend, list, snap
 launch:				! r4 = product id string, passed through
 	mov.l	.ctl, r3
 	mov.l	.patch_game, r1
@@ -147,23 +145,6 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	mov.l	@(CALLS, r1), r0
 	add	#1, r0
 	mov.l	r0, @(CALLS, r1)
-	mov.l	@(DEFERRED, r1), r0	! work already on its way: nothing more until it is done
-	tst	r0, r0
-	bt	0f
-	add	#1, r0			! counts the calls it has been waiting; a deferral whose rte never came
-	mov.w	.lost_after, r2		! (the PC swap went unused) is given up after ~2 s, so nothing waits forever
-	cmp/hi	r2, r0
-	bt	7f
-	bra	9f
-	mov.l	r0, @(DEFERRED, r1)
-7:	mov	#0, r0
-	mov.l	r0, @(DEFERRED, r1)
-	mov	#LOST, r0
-	mov.l	@(r0, r1), r2
-	add	#1, r2
-	bra	9f
-	mov.l	r2, @(r0, r1)
-0:
 	mov.l	@(HOOK_ON, r1), r0	! 0 or 1: the two halves the bus carries differ in one only, so it is never read
 	tst	r0, r0			! half written (an address would be)
 	bf	1f
@@ -181,34 +162,52 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	cmp/eq	r2, r0
 	bf	9f			! ponytail: any other caller gets no work done (none seen)
 	mov	#28, r2			! ours 16, the trampoline's r0, pr, r1
-3:	add	r15, r2
-	mov.l	@(4, r2), r0		! the interrupted SR: only main code (IMASK 0). An interrupt stopped inside
-	tst	#0xf0, r0		! another one (RUN_CHEAT lets them nest) gave frames whose PC was already ours
-	bf	9f			! (deferrals lost, 1 in 150 on the console): wait for the next interrupt
-	mov	#DEFERS, r0		! diagnosis: deferrals, and the frame around the PC swapped (12 longs from PC-28)
+3:	add	r15, r2			! r2: the interrupted PC's place on the stack
+	mov.l	@(4, r2), r0		! the interrupted SR: only main code (IMASK 0); an interrupt stopped inside
+	tst	#0xf0, r0		! another one (RUN_CHEAT lets them nest) waits for the next interrupt
+	bf	9f
+	mov.l	r4, @-r15
+	mov.l	r5, @-r15
+	mov.l	r6, @-r15
+	mov.l	r7, @-r15
+	mov.l	.pend, r4		! the pending deferrals: one waiting less than STALE calls means work is
+	mov	#PENDS, r5		! already on its way. One older (seen: a game's handler that let ~2 s go by
+	mov	#0, r6			! before its rte) only keeps its place, so it still finds its way back.
+	mov.l	@(CALLS, r1), r3
+4:	mov.l	@r4, r0
+	tst	r0, r0
+	bf	5f
+	tst	r6, r6			! a free place: the first one
+	bf	6f
+	bra	6f
+	mov	r4, r6
+5:	mov.l	@(8, r4), r7
+	mov	r3, r0
+	sub	r7, r0
+	mov.w	.stale, r7
+	cmp/hi	r7, r0
+	bf	8f			! a fresh one: nothing more for now
+6:	add	#12, r4
+	dt	r5
+	bf	4b
+	tst	r6, r6
+	bt	8f			! all places taken
+	mov	r2, r0
+	add	#8, r0
+	mov.l	r0, @r6			! the stack deferred will start on: how it finds its own PC
+	mov.l	@r2, r0
+	mov.l	r0, @(4, r6)		! the interrupted PC
+	mov.l	r3, @(8, r6)		! made at this call
+	mov.l	.deferred, r0
+	mov.l	r0, @r2			! the last rte of this interrupt comes back into deferred
+	mov	#DEFERS, r0
 	mov.l	@(r0, r1), r3
 	add	#1, r3
 	mov.l	r3, @(r0, r1)
-	mov.l	r4, @-r15
-	mov.l	r5, @-r15
-	mov	r2, r4
-	add	#-28, r4
-	mov	#FRAME, r0
-	add	r1, r0
-	mov	#12, r5
-6:	mov.l	@r4+, r3
-	mov.l	r3, @r0
-	dt	r5
-	bf/s	6b
-	add	#4, r0
+8:	mov.l	@r15+, r7
+	mov.l	@r15+, r6
 	mov.l	@r15+, r5
 	mov.l	@r15+, r4
-	mov.l	@r2, r0
-	mov.l	r0, @(ORIG_PC, r1)
-	mov.l	.deferred, r0
-	mov.l	r0, @r2			! the last rte of this interrupt comes back into deferred
-	mov	#1, r0
-	mov.l	r0, @(DEFERRED, r1)
 9:	mov.l	@r15+, r3
 	mov.l	@r15+, r2
 	mov.l	@r15+, r1
@@ -226,6 +225,22 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 	mov.l	r6, @-r15
 	mov.l	r7, @-r15
 	sts.l	pr, @-r15
+	mov	r15, r3		! our place in the table: the stack we started on (r15 + 44 now)
+	add	#44, r3
+	mov.l	.pend, r4
+	mov	#PENDS, r5
+1:	mov.l	@r4, r0
+	cmp/eq	r3, r0
+	bt	2f
+	dt	r5
+	bf/s	1b
+	add	#12, r4
+0:	bra	0b		! no place of ours: cannot happen (only the agent sends us here). Stop where it
+	nop			! shows, rather than go back to a PC that is not ours.
+2:	mov.l	@(4, r4), r0
+	mov.l	r0, @(36, r15)	! our rte goes to the PC this deferral replaced
+	mov	#0, r0
+	mov.l	r0, @r4		! the place is free again
 	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr and rte trap
 	mov	#0, r0
 	.else
@@ -233,14 +248,15 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 	.endif
 	mov.l	r0, @(40, r15)
 	mov.l	.ctl, r1
-	mov.l	@(ORIG_PC, r1), r0
-	mov.l	r0, @(36, r15)
-	mov	#RUNS, r0		! diagnosis: entries, and the stack they run on
+	mov.l	@(RUNNING, r1), r0	! work already running below us (we stopped it): leave it to finish
+	tst	r0, r0
+	bf	9f
+	mov	#1, r0
+	mov.l	r0, @(RUNNING, r1)
+	mov	#RUNS, r0
 	mov.l	@(r0, r1), r2
 	add	#1, r2
 	mov.l	r2, @(r0, r1)
-	add	#4, r0
-	mov.l	r15, @(r0, r1)
 	mov.l	@(HOOK_ON, r1), r0	! the MCU side's own code (the pop-up painter): may use r0-r3, keeps the rest
 	tst	r0, r0
 	bt	5f
@@ -274,8 +290,8 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 	add	#1, r2
 	mov.l	r2, @(r0, r1)
 	mov	#0, r0
-	mov.l	r0, @(DEFERRED, r1)	! the stack below holds our way back: a new interrupt may defer again
-	lds.l	@r15+, pr
+	mov.l	r0, @(RUNNING, r1)
+9:	lds.l	@r15+, pr
 	mov.l	@r15+, r7
 	mov.l	@r15+, r6
 	mov.l	@r15+, r5
@@ -307,14 +323,17 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 .list:		.long list + THROUGH
 .snap:		.long snap + THROUGH
 .deferred:	.long deferred
+.pend:		.long pend + THROUGH
 .tramp_ret:	.long tramp_ret
 .run_cheat_ret:	.long 0x020065c4	! ssfirm v0.9: in RUN_CHEAT, right after its call to us
-.lost_after:	.word 240
+.stale:		.word 240	! calls (~2 s at Daytona's 120 a second)
 	.balign 4
 
 	.org 0x400
 ctl:	.ascii "SLAG"
 	.long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	.org 0x500
+pend:	.space	PENDS * 12
 	.org 0x1000
 list:	.long 0, 0		! (address, length) pairs, up to 0x1000 bytes of them
 	.org 0x2000

@@ -10,7 +10,7 @@
 	.equ BIOS_SET, 32
 	.equ GAME40, 36
 	.equ GAME41, 40
-	.equ DEFERRED, 56
+	.equ RUNNING, 56
 
 	.macro irq sr=0			! an interrupt the BIOS dispatches: its frame, then ssfirm's RUN_CHEAT (fake, below)
 	mov.l	9f, r0
@@ -101,13 +101,18 @@ _start:
 	irq				! nothing asked: no copy
 	expect	6, ctl+COPIES, 1
 	put	ctl+REQ, 2		! asked, but work is already on its way out: nothing more
-	put	ctl+DEFERRED, 1
+	put	ctl+44, 1000
+	put	pend, 1			! (a deferral made one call ago, still on its way)
+	put	pend+8, 1000
 	irq
 	expect	7, ctl+DONE, 1
-	put	ctl+DEFERRED, 0
+	put	pend+8, 500		! one gone for 500 calls keeps its place, but no longer holds the work back
 	irq
 	expect	8, ctl+DONE, 2
 	expect	9, ctl+COPIES, 2
+	expect	56, pend, 1
+	put	pend, 0
+	put	ctl+44, 4		! the count as before test 7 moved it
 
 	put	cheat_addres, 0		! no host on the cable: the stock call and nothing else
 	li	0x06002040, r4
@@ -213,18 +218,50 @@ _start:
 	expect	47, ctl+64, 4		! deferrals made (tests 1, 8, 17, the trampoline), entered, finished
 	expect	48, ctl+68, 4
 	expect	49, ctl+76, 4
-	put	ctl+56, 240		! a deferral whose rte never came: given up after 240 calls
+	put	ctl+REQ, 5		! every place taken (old ones): no deferral
+	put	pend+0, 1
+	put	pend+8, 0x80000000
+	put	pend+12, 1
+	put	pend+20, 0x80000000
+	put	pend+24, 1
+	put	pend+32, 0x80000000
+	put	pend+36, 1
+	put	pend+44, 0x80000000
+	put	pend+48, 1
+	put	pend+56, 0x80000000
+	put	pend+60, 1
+	put	pend+68, 0x80000000
+	put	pend+72, 1
+	put	pend+80, 0x80000000
+	put	pend+84, 1
+	put	pend+92, 0x80000000
 	irq
-	expect	50, ctl+56, 0
-	expect	51, ctl+80, 1
-	put	ctl+56, 5		! still waiting: counts
+	expect	50, ctl+DONE, 4
+	expect	51, ctl+64, 4
+	put	pend+36, 0		! one free, the 4th: deferred finds its own place among the others
 	irq
-	expect	52, ctl+56, 6
-	put	ctl+56, 0
+	expect	52, ctl+DONE, 5
+	expect	57, pend+36, 0
+	put	pend+0, 0
+	put	pend+12, 0
+	put	pend+24, 0
+	put	pend+36, 0
+	put	pend+48, 0
+	put	pend+60, 0
+	put	pend+72, 0
+	put	pend+84, 0
+	put	ctl+RUNNING, 1		! the work already runs below: this deferral only goes back
+	put	ctl+REQ, 6
+	irq
+	expect	58, ctl+DONE, 5
+	expect	59, pend, 0
+	put	ctl+RUNNING, 0
+	irq
+	expect	60, ctl+DONE, 6
 	put	ctl+REQ, 9		! work asked, but the interrupt stopped another handler (IMASK 7): not here
 	irq	0x70
-	expect	53, ctl+DONE, 4
-	expect	54, ctl+56, 0
+	expect	53, ctl+DONE, 6
+	expect	54, ctl+64, 7
 	irq				! the next one, over main code, does it
 	expect	55, ctl+DONE, 9
 	mov	#0, r4

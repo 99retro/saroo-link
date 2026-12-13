@@ -89,6 +89,7 @@ void mon_pump(void) { tud_task(); }
 #define A_REQ (AGENT + 0x404)
 #define A_DONE (AGENT + 0x408)
 #define A_LAUNCHES (AGENT + 0x414)
+#define A_CALLS (AGENT + 0x42c)
 #define A_ENABLED (AGENT + 0x41c)
 #define A_LIST (AGENT + 0x1000)
 #define A_SNAP (AGENT + 0x2000)
@@ -279,7 +280,16 @@ int mon_cmd(char *l) {
   } else if (!strncmp(l, "frm ", 4)) {
     LOCKED(s_f_unlink(l + 4));
     goto err;
-  } else if (!strcmp(l, "reboot")) {
+  } else if (!strcmp(l, "reboot") || !strcmp(l, "reboot!")) {
+    // The stock app reloads ssfirm when it starts, under a Saturn that may be running it: the menu hangs, a game
+    // loses the agent (console, 13/12/2026), and only the RESET button brings it back. Refused while the agent or
+    // the menu's controller is being called; "reboot!" when the Saturn is known to be off or frozen.
+    uint32_t a = be32(SS(A_CALLS)), v = be32(SS(CONTROL + 0x104));
+    s_osDelay(100);
+    if (!l[6] && (be32(SS(A_CALLS)) != a || be32(SS(CONTROL + 0x104)) != v)) {
+      mon_puts("err: the Saturn is running (reboot! to force)\r\n");
+      return 1;
+    }
     mon_puts("reboot -> bootloader\r\n");
     s_osDelay(5);
     NVIC_SystemReset();
