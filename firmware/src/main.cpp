@@ -193,6 +193,7 @@ static bool save_chunk(const uint8_t *data, uint32_t n, void *ctx) {
 }
 
 static void copy_saves() {
+    if (!cart_files_ok()) return;
     uint32_t bytes = 0;
     SaveCopy copy;
     copy.md5.begin();
@@ -289,23 +290,28 @@ static void usb_client_task(void *) {
     for (;;) usb_host_client_handle_events(client, portMAX_DELAY);
 }
 
-// The card's files are left alone while the SAROO's menu is on the screen. In the menu its own firmware reads the
-// card outside its file lock (FatFs there is not reentrant, one shared sector window), and a read of ours in the
-// middle made a game fail to start ("Erro ao inicializar o jogo! 65531", 13/12/2026). With a game running all that
-// is left on its side is the CD reader, which does take the lock.
-// Running = the agent's count of calls moves (the game's interrupts call it some 400 times a second; the menu never
+// The card's files are ours in the SAROO's menu and left alone with a game running.
+// In the menu the SAROO's own firmware walks the card outside its file lock, and its FatFs keeps one long-name
+// buffer for every caller: a read of ours in the middle made a game fail to start ("Erro ao inicializar o jogo!
+// 65531", 13/12/2026). The module on the card now takes turns with it (fw-link: gate; its info says "gate"), which
+// makes the menu safe; a module without it gets no file work at all.
+// With a game running every call of ours would hold the game's next CD command back for as long as the card
+// takes, and the one game left running through two rounds of card reading was found frozen (Daytona USA, same
+// night, cause not established). Nothing here is worth a frozen game: saves are copied when the menu is back.
+// Running = the agent's count of calls moves (a game's interrupts call it some 400 times a second; the menu never
 // does, even after a game: ss-agent CALLS).
-// ponytail: the cure is in the SAROO's module (our file commands taking turns with its command thread); then
-// cart_files_ok() is simply cart_ready.
-static volatile bool game_running;
+static volatile int8_t playing = -1;  // -1 not known yet, 0 menu, 1 game
+static bool gated;
 
-bool cart_files_ok() { return cart_ready && game_running; }
+bool cart_files_ok() { return cart_ready && gated && playing == 0; }
 
 static void attach_task(void *) {
     uint8_t addr;
     while (!cart_ready) {
         if (xQueueReceive(new_devs, &addr, portMAX_DELAY)) attach(addr);
     }
+    gated = cart_info.indexOf("gate  :") >= 0;
+    if (!gated) logf("cart: the module on the card is an older one, files are left alone (install the new mculink.bin)");
     uint32_t calls = 0;
     for (int seen = 0;; delay(2000)) {
         uint8_t raw[4];
@@ -313,15 +319,15 @@ static void attach_task(void *) {
         bool there = cart_read(0x61F0042C, raw, 4);
         cart_give();
         if (!there) continue;
-        bool running = seen++ && be32(raw) != calls;
+        bool moved = be32(raw) != calls;
         calls = be32(raw);
-        if (running && !game_running) {
-            delay(8000);  // the game's own start first
-            game_running = true;
+        if (!seen++) continue;  // the first reading is only something to compare with
+        int8_t before = playing;
+        playing = moved;
+        if (!moved && before != 0 && gated) {  // the menu: when we arrive and after every game
             copy_saves();
             games_scan();
         }
-        game_running = running;
     }
 }
 
@@ -330,7 +336,7 @@ static void attach_task(void *) {
 // The monitor, as it is, for one TCP client at a time (tools/saroo.py over Wi-Fi). While someone is
 // connected the monitor is theirs: RetroAchievements waits.
 static void bridge_task(void *) {
-    static uint8_t buffer[1024];
+    static uint8_t buffer[USB_CHUNK];
     for (;;) {
         WiFiClient peer = bridge.accept();
         if (!peer || !cart_take(3000)) {
@@ -343,6 +349,10 @@ static void bridge_task(void *) {
         while (peer.connected() && !gone) {
             int n = peer.available() ? peer.read(buffer, sizeof buffer) : 0;
             if (n > 0 && !put(buffer, n)) break;
+            // More on its way (a load: the monitor says nothing until the last byte): no stop to listen in between.
+            // Stopping 200 ms per piece made 20 KB take 5 s, the host tool gave up at 3 and left the monitor
+            // waiting for the rest, deaf to everything (13/12/2026).
+            if (n > 0 && peer.available()) continue;
             if (fill(n > 0 ? 200 : 20, true)) peer.write(rxbuf, rxn);
         }
         rxn = rxp = 0;

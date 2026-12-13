@@ -1,0 +1,169 @@
+/* SAROO Link's project pages (index.html, privacy.html). They wear the look of the Link's own page
+   (firmware/web/index.html): pixel art in the Saturn's colours. The console's black plastic for what is held or
+   pressed, the black of a TV for what the system says, the pad's A B C in green, yellow and blue, and the ringed
+   planet. The sprites block is that page's own, word for word: tools/pixel_art.py draws it there and
+   docs/update.sh sprites copies it here. One art pixel is --u. */
+/*<sprites>*/:root{--px-sky:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAADwCAYAAAAn8sVxAAAA8UlEQVR42sWPMQoCMRREt9xqC7ES0cJuG2/hQTyFZ9hLKwl8GAgzSb6fpJhmePNgluvz+GIWR/G4fxonRnIHJyIcTgIPakcqtWMwYak7ciEdnIhwdBJ4TDuKyexiv7wbJ0ZyByciHE4CD2pHKrVjMGGpO3IhHZyIcHQSeEw7isns4nZ+NU6M5A5ORDicBB7UjlRqx2DCUnfkQjo4EeHoJPCYdhST2cVp2xsnRnIHJyIcTgIPakcqtWMwYak7ciEdnIhwdBJ4TDuKyexiXbfGiZHcwYkIh5PAg9qRSu0YTFjqjlxIByciHJ0EHtOOYvJH8QPQjbKaA9GKDQAAAABJRU5ErkJggg==);--px-logo:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA/ElEQVR42mNggAJWVo7/9MQMyAAmaGvrTheM4ggYR0fH5H9oaCJdMMguuCNgPodJ0AsLC0uMOmDUAUPYAbgKF7o4AKS+yv8BGJtGoGKYI3x7/+PEFDkAZOnLl5/AGOYIdIeAzKOJA5B9jg1jCwl0TLYDCFmOLzqQLR8wB6BbTpYDQIaS6gBc8U+0A+zO54ExzAG4HIFuOQjjspgoB8AsxuYAQvjLEQOClhPtAPQoIGQxDIMsJlQw4XQAuuX4HIFsKTImplTE6wB8iRHmQHRLCZUBJIcAIYxuMSmWU+SAAa+MRtsDow4Yng4gNQtRA2PtH4JcRQ+Mt4dM7+45AMpBohw2VczuAAAAAElFTkSuQmCC);--px-a:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAYAAAA71pVKAAAAW0lEQVR42mNgwAJYWTn+o2MGQgCm0O58HgbGawhM08uXn7BiZEOwaiQWoxiATTOyf3FqxiWJjw83gBiFuAykvmZcmLo2owcaMZoJRhXR8UyKAXiTKFlpm5xcBQBIcGmE0NFJyQAAAABJRU5ErkJggg==);--px-b:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAYAAAA71pVKAAAAV0lEQVR42mNgwAJYWTn+o2MGQgCm8MsRAwyM1xCYppcvP2HFyIZg1UgsRjEAWTM2/6IbDteMTQKXbRgGUF0zIWfTzmaiNVMU2hTHMykG4E2iZKVtcnIVAItvjcPWe+mbAAAAAElFTkSuQmCC);--px-c:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAYAAAA71pVKAAAAVUlEQVR42mNgwAJYWTn+o2MGQgCm0Lf3PwbGawhM08uXn7BiZEOwaiQWoxiArhmbn7FqxiaByzYMA4jVjNXpg18zSYFGVGhTHM+kGIA3iZKVtsnJVQD3W5ebhzVPdQAAAABJRU5ErkJggg==);--px-trophy:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAYUlEQVR42mNgQAKsrBz/icEM6AAm8f+SHVEYxSCYRrgBXw7g1PhhgcJ/ZPWDxACMMCDCAKwBiewafJoZCAFshhCtGZshJGtGN4QszRQbQLYXyMoH6AaAbMSFiTKAIheQAwD8KDB/O8M/1QAAAABJRU5ErkJggg==);--px-disc:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAe0lEQVR42mNgwANYWTn+gzADKQCmCYRPnrwGxshiBDXDNOHCOA1B1rxy2wusGKchyJpfvPmPgokyBGYAumZ8hmA1ACQJ04QccCCM0wBcfgeJy8mpgjE2A+CGUGwAuheQDSDKC7gMwIdxGkCMIUSlBZI1UyUpUyUzkZOdAZ8R4DAf4l3FAAAAAElFTkSuQmCC);--px-cart:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaklEQVR42mNgoBVgZeX4j45JNmDHjiNwjNcAbLZhMwCni0Ac254DKBibBnR5FAPks2aRhGlnADanw+T+X7IDY4IGhIYm/peTUwVjsgyAaUY3gGIvUByIdufzaBgL5GCU5AwKXVJoDECuAQBm90JBFqscQwAAAABJRU5ErkJggg==);--px-system:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWElEQVR42mNgGAUMrKwc/ynBYAPy8mrIwnADbG3dsWKYLfjkMQxAdp6OjgkYI4sRZQBMIzqmrQG+vf/BGDlQcXnB7nwebheQFYgUpQMQkJNT/U8OHhxZAQAwAeyLhsvHaQAAAABJRU5ErkJggg==);--px-save:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAATklEQVR42mNgoBZgZeX4TwrGakBoaOL/ly8/4cUgNSQboKNjAsYDZwBJXiAG09YAOTlVvJgoA3x7/2PFRBuAKwDp5wKKDSA7ECnKTOQCAKr9XxKngo1+AAAAAElFTkSuQmCC);--px-net:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAARUlEQVR42mNgGF7A7nzef2IwTs2kWIRX4MsRg//YMFEWoiskVg6rAt/e//9BmCRDYBqJESMIXr789B+EyY5Wig0YBcQBAEGRWh9+PHjWAAAAAElFTkSuQmCC);--px-plastic:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAMElEQVR42mNgAAJWVo7/uDADTEFoaCJODFYIU6SjY4KBhYUlBr8ikAA2jBIM+MIJAIsabJH+IbOKAAAAAElFTkSuQmCC);--px-key:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAMElEQVR42mNgAAJWVo7/uDADTEFeXg1ODFYIUxQamoiB5eRUB1QRSAAbJl4RMeEEAG7lexD4pTjEAAAAAElFTkSuQmCC);--px-key-down:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAMElEQVR42mNgAAJWVo7/uDADTIGwsARODFYIU6SjY4KBQ0MTB78ikAA2jBIM+MIJAOFkavdQpYTBAAAAAElFTkSuQmCC);--px-screen:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAALklEQVR42mNgAAJWVo7/uDADTAGQwonB8jBF7Ow8GFhLy2rwKwIJYMMowYAvnADEvVdQhTLhSQAAAABJRU5ErkJggg==);--px-field:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAALklEQVR42mNgAAJWVo7/uDADTAGQwonB8jBFAgJiGDg0NHHwKwIJYMMowYAvnACmT19rQj0aqQAAAABJRU5ErkJggg==);}/*</sprites>*/
+@font-face{font-family:"Jersey 15";src:url(fonts/jersey15.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"VT323";src:url(fonts/vt323.woff2) format("woff2");font-display:swap}
+:root{--ink:#050508;--paper:#ececf4;--soft:#a9a9bb;--shelf:#08080e;--k0:#6e6e7c;--k1:#555561;--k3:#2c2c34;--k5:#131318;
+  --a:#3ecf6e;--b:#f4c430;--c:#4d8dff;--gold:#ffd23e;--bad:#ff6b6b;--term:#8dfc9f;--link:#8ab4ff;--u:3px;
+  --px:"Jersey 15","Arial Narrow",system-ui,sans-serif;--tx:"VT323",ui-monospace,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--shelf);-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;color:var(--paper);font:400 21px/1.3 var(--tx);font-synthesis:none;font-variant-ligatures:none;overflow-x:hidden;-webkit-tap-highlight-color:transparent;
+  background:var(--px-sky) 0 0/12px 720px repeat-x var(--shelf);image-rendering:pixelated}
+[hidden]{display:none!important}
+img{display:block;max-width:100%;height:auto}
+a{color:var(--link);text-decoration:underline;text-decoration-thickness:var(--u);text-underline-offset:4px}
+a:hover{color:var(--paper)}
+:focus-visible{outline:var(--u) solid var(--b);outline-offset:var(--u)}
+/* what a machine says or is told: the green of the Link's own log */
+code{font:400 1em/1.2 var(--tx);color:var(--term);background:var(--ink);padding:0 6px;overflow-wrap:anywhere}
+pre{margin:10px 0 0;padding:4px 10px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-screen) 4 fill/calc(4*var(--u));overflow-x:auto}
+pre code{display:block;padding:0;background:none;font-size:18px;line-height:1.25;overflow-wrap:normal}
+p{margin:0;max-width:78ch}
+p+p{margin-top:.8em}
+html.wait body{visibility:hidden}
+
+.screen{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:22px;
+  padding:max(18px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(104px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+main{display:flex;flex-direction:column;gap:22px}
+
+/* on the shelf, outside any panel: the planet and the name, as on the Link's page */
+.top{display:flex;align-items:center;gap:14px}
+.mark{flex:none;width:64px;height:64px;background:var(--px-logo) 0 0/100% 100%}
+.who{flex:1;min-width:0}
+.who b{display:block;font:400 44px/.9 var(--px);letter-spacing:.02em}
+.who span{display:block;margin-top:4px;font-size:19px;line-height:1.1;color:var(--soft)}
+
+/* a key: the console's buttons. Tabs, actions and the language are all keys. */
+.tabs a,.btn,.tool{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:2px 12px;
+  border:calc(4*var(--u)) solid transparent;border-image:var(--px-key) 4 fill/calc(4*var(--u));background:none;color:var(--paper);
+  font:400 22px/1.2 var(--px);text-decoration:none;text-shadow:0 2px 0 var(--ink);letter-spacing:.02em;white-space:nowrap;cursor:pointer;
+  filter:drop-shadow(var(--u) var(--u) 0 rgba(0,0,0,.6))}
+.tabs a:hover,.btn:hover,.tool:hover{transform:translateY(calc(-1*var(--u)));color:var(--paper)}
+.tabs a:active,.btn:active,.tool:active{transform:translate(var(--u),var(--u));border-image-source:var(--px-key-down);filter:none}
+.tool{font-size:20px;padding:0 6px}
+.tabs{display:flex;flex-wrap:wrap;gap:10px}
+.tabs a{flex:1 1 110px;font-size:25px}
+/* the pad's A B C, on their caps */
+.btn i{flex:none;width:30px;height:30px;margin:-2px 0;font-size:0;background:var(--px-a) 0 0/30px 30px}
+.btn i.b{background-image:var(--px-b)}.btn i.c{background-image:var(--px-c)}
+
+/* a panel: a slab of the console's plastic; its title a black strip with the pad's three colours */
+.panel{min-width:0;padding:10px 12px 14px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-plastic) 4 fill/calc(4*var(--u));
+  filter:drop-shadow(calc(2*var(--u)) calc(2*var(--u)) 0 rgba(0,0,0,.6));scroll-margin-top:14px}
+.pad{padding:0}
+.rule{margin-top:16px}
+h2{display:flex;align-items:center;gap:12px;margin:-10px -12px 14px;padding:8px 12px;background:var(--ink);font:400 clamp(26px,2.8vw,30px)/1.1 var(--px)}
+h2 i{flex:none;width:32px;height:32px;background:0 0/32px 32px}
+h2:after{content:"";flex:none;margin-left:auto;width:42px;height:9px;background:linear-gradient(90deg,var(--a) 0 12px,transparent 12px 15px,var(--b) 15px 27px,transparent 27px 30px,var(--c) 30px)}
+h3{display:table;margin:24px 0 10px;padding-bottom:3px;border-bottom:var(--u) solid var(--k0);font:400 25px/1.2 var(--px)}
+
+/* the first thing: what it does, and the Link's page on a phone */
+.hero{display:grid;gap:22px}
+.intro{display:flex;flex-direction:column;gap:16px;padding:16px 18px 14px}
+h1{margin:0;font:400 clamp(2.4rem,1.4rem + 3.6vw,3.8rem)/.95 var(--px);text-wrap:balance}
+.lede{max-width:66ch}
+.nb{white-space:nowrap}
+.strip{margin-top:auto;padding-top:14px;border-top:var(--u) dotted var(--k1);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.strip p{flex:1 1 240px;font-size:19px;line-height:1.2;color:var(--soft)}
+figure{margin:0}
+.phone{align-self:start;justify-self:center;width:min(100%,330px);padding:var(--u);border:calc(4*var(--u)) solid transparent;border-image:var(--px-key) 4 fill/calc(4*var(--u));
+  filter:drop-shadow(calc(2*var(--u)) calc(2*var(--u)) 0 rgba(0,0,0,.6))}
+.phone img,.shots img,.desk img{width:100%;border:var(--u) solid var(--ink);background:var(--shelf);image-rendering:auto}
+figcaption{margin-top:8px;font:400 21px/1.2 var(--px);text-align:center}
+
+/* what the system says: a line of a TV that is on */
+.flag{max-width:none;margin:0 0 14px;padding:4px 10px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-screen) 4 fill/calc(4*var(--u));font-size:20px;line-height:1.25}
+.flag.mid{margin-top:16px}.flag.end{margin-bottom:0}
+/* a lamp, as on the Link's page: what was checked, and how far */
+.lamp{display:inline-block;flex:none;width:12px;height:12px;margin-right:8px;background:var(--k0);box-shadow:0 0 0 var(--u) var(--ink)}
+.lamp.ok{background:var(--a)}.lamp.part{background:var(--b)}.lamp.built{background:var(--c)}
+
+/* how it connects: four things on a wire */
+.chain{list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column}
+.chain li{display:flex;flex-direction:column}
+.chain li+li:before{content:attr(data-by);align-self:flex-start;margin-left:32px;padding:8px 0 8px 12px;border-left:var(--u) dotted var(--k0);font-size:19px;color:var(--soft)}
+.chain span{position:relative;padding:4px 10px 4px 62px;min-height:60px;display:flex;flex-direction:column;justify-content:center;border:calc(4*var(--u)) solid transparent;border-image:var(--px-key) 4 fill/calc(4*var(--u));font:400 22px/1.2 var(--px)}
+.chain span:before{content:"";position:absolute;left:4px;top:50%;width:48px;height:48px;margin-top:-24px;background:var(--px-system) 0 0/48px 48px}
+.chain .ic-cart span:before{background-image:var(--px-cart)}.chain .ic-link span:before{background-image:var(--px-logo)}.chain .ic-net span:before{background-image:var(--px-net)}
+.chain .me span{outline:var(--u) solid var(--b);outline-offset:0}
+.chain small{display:block;font:400 18px/1.3 var(--px);color:var(--soft)}
+
+/* lists: a name, its mark or what it takes in brackets, what it is */
+.list{list-style:none;margin:0;padding:0}
+.row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:11px 2px;text-decoration:none;color:var(--paper)}
+.list>li+li,dl>.row+.row{border-top:var(--u) dotted var(--k1)}
+.row>b{font:400 23px/1.25 var(--px)}
+.row .v{margin-left:auto;color:var(--soft);font-size:20px;text-align:right;overflow-wrap:anywhere}
+.row .st{flex:0 0 100%;margin:0;color:var(--paper);text-align:left}
+.row small{flex:0 0 100%;min-width:0;font-size:20px;line-height:1.25;color:var(--soft);max-width:84ch}
+.row small.how{color:var(--paper)}
+a.row:hover,a.row:focus-visible{background:var(--k5);color:var(--paper)}
+a.row .v{color:var(--link)}
+dl{margin:0}
+.kv{display:grid;grid-template-columns:minmax(6em,auto) 1fr;align-items:baseline}
+.kv dt{font:400 22px/1.25 var(--px)}
+.kv dd{margin:0;text-align:right;overflow-wrap:anywhere}
+
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:42px 1fr;gap:4px 14px;padding:12px 2px}
+.steps li+li{border-top:var(--u) dotted var(--k1)}
+.steps li:before{content:counter(s);grid-row:1/span 8;align-self:start;display:grid;place-items:center;width:42px;height:42px;background:var(--b);color:var(--ink);font:400 28px/1 var(--px);box-shadow:var(--u) var(--u) 0 var(--ink)}
+.steps li>*{grid-column:2;min-width:0}
+.steps li>b{font:400 25px/1.25 var(--px);justify-self:start}
+.steps small{display:block;font-size:20px;line-height:1.25;color:var(--soft);max-width:74ch}
+.steps small.how{color:var(--paper)}
+.install{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0 6px}
+.install small{flex:0 0 100%}
+.install .btn{font-size:21px}
+
+/* the Link's page, as a phone shows it, and as a computer does */
+.shots{display:grid;grid-auto-flow:column;grid-auto-columns:72%;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 4px 12px;margin:16px -4px}
+.shots figure{scroll-snap-align:start}
+.desk{margin:6px 0 4px}
+
+/* the small pages' text */
+.text ul{margin:.6em 0;padding-left:1.2em;max-width:78ch}
+.text li{margin:.4em 0}
+.text li::marker{color:var(--b)}
+.text li b{font:400 1.08em/1.2 var(--px);letter-spacing:.02em}
+/* written in both languages, one after the other: the reader's own first */
+html[lang=pt-BR] main.both{flex-direction:column-reverse}
+
+footer.panel .pad{margin-top:16px}
+/* what to do next, always at hand: the bottom of the TV, with the pad's buttons */
+.bar{position:fixed;z-index:3;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;padding:2px 4px;
+  border:calc(4*var(--u)) solid transparent;border-image:var(--px-screen) 4 fill/calc(4*var(--u));filter:drop-shadow(calc(2*var(--u)) calc(2*var(--u)) 0 rgba(0,0,0,.6))}
+.bar .btn{font-size:20px;padding:1px 8px;filter:none}
+
+@media(min-width:700px){
+  .screen{gap:26px;padding-left:24px;padding-right:24px}
+  .intro.panel{padding:22px 24px 16px}
+  .panel{padding:10px 16px 16px}
+  h2{margin:-10px -16px 16px;padding:9px 16px}
+  .kv{grid-template-columns:11em 1fr}.kv dd{text-align:left}
+  .shots{grid-auto-columns:38%}
+}
+@media(min-width:940px){
+  .hero{grid-template-columns:minmax(0,1fr) 330px}
+  /* the wire lies down when there is room for the four: box, wire, box, wire, box, wire, box */
+  .chain{display:grid;grid-template-columns:1fr 5em 1fr 5em 1fr 5em 1.25fr;align-items:stretch}
+  .chain li{display:contents}
+  .chain li+li:before{align-self:center;margin:0;padding:0 4px 4px;border-left:0;border-bottom:var(--u) dotted var(--k0);text-align:center;font-size:18px;line-height:1.05}
+  .chain span{padding:58px 6px 6px;align-items:center;text-align:center}
+  .chain span:before{left:50%;top:6px;margin:0 0 0 -24px}
+  .shots{grid-auto-flow:row;grid-template-columns:repeat(4,1fr);overflow:visible}
+  /* a row: the name and its mark on the left, what it is on the right */
+  .list .row{display:grid;grid-template-columns:15em 1fr;grid-template-rows:auto 1fr;column-gap:22px;row-gap:2px;align-items:start}
+  .list .row>b{grid-area:1/1}
+  .list .row .v{grid-area:2/1;margin:0;text-align:left}
+  .list .row small{grid-area:1/2/span 2;padding-top:3px}
+  .list .row small.how{grid-area:3/2;padding-top:0}
+  footer .list .row .v{grid-area:1/2;padding-top:3px}
+}
+@media(max-width:939px){.phone{width:min(100%,270px)}}
+@media(max-width:520px){.who b{font-size:34px}.mark{width:48px;height:48px}.tabs a{flex-basis:28%;font-size:22px;padding:2px 4px}.bar .btn i{display:none}body{font-size:20px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.tabs a:hover,.btn:hover,.tool:hover{transform:none}}

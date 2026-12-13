@@ -143,6 +143,8 @@ _start:
 	expect	32, ctl+GAME40, game_handler
 	put	ctl+GAME41, 0		! so only the right slot can lead to the game's handler
 
+	put	ctl+52, hook		! with the MCU side's hook on: it runs once per entry, and whatever it does to
+	put	ctl+48, 1		! r0-r3 the game's handler still sees its own values
 	put	ctl+REQ, 4		! an "interrupt" on vector 0x40: the agent answers, then the game's handler
 	li	sp_before, r8			! runs with every register and the stack exactly as they were
 	mov.l	r15, @r8
@@ -179,10 +181,25 @@ _start:
 	mov	#1, r3
 	trapa	#0x11
 1:
+	expect	45, hook_calls, 1
+	put	ctl+48, 0		! hook off: not called
+	call	agent
+	expect	46, hook_calls, 1
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11
 	.balign 4
+
+hook:
+	mov.l	1f, r1
+	mov.l	@r1, r0
+	add	#1, r0
+	mov.l	r0, @r1
+	mov	#-1, r2
+	rts
+	mov	#-1, r3
+	.balign 4
+1:	.long	hook_calls
 
 game_handler:			! what a game's VBlank handler sees on entry
 	mov.l	1f, r9
@@ -256,6 +273,7 @@ saw:	.space 40
 seen_id:	.long 0
 patched:	.long 0
 old_calls:	.long 0
+hook_calls:	.long 0
 fake_handler:	.long 0
 ram:	.byte 0x11, 0x22, 0x33, 0x44, 0x55
 	.space 95
