@@ -22,6 +22,7 @@
 #include <setjmp.h>
 
 #include "cart.h"
+#include "popup.h"
 #include "ra.h"
 #include "rc_client.h"
 
@@ -177,6 +178,7 @@ static void on_event(const rc_client_event_t *event, rc_client_t *) {
             pub.unlocks++;
             xSemaphoreGive(state_lock);
             logf("ra: UNLOCKED %s: %s", event->achievement->title, event->achievement->description);
+            popup_show(String("RETROACHIEVEMENTS  +") + event->achievement->points, event->achievement->title);
             break;
         case RC_CLIENT_EVENT_GAME_COMPLETED:
             logf("ra: game completed");
