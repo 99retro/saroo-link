@@ -789,3 +789,10 @@ Ordem segura: Saturn ligado primeiro, cabo USB depois; tirar o cabo antes de des
 3. `RA_USER=… RA_PASSWORD=… tools/ra.py` com um jogo reconhecido e conferir uma conquista (e o `A ^ 1`).
 4. ESP32-S3 com `firmware/` no lugar do Mac (pad USB-OTG aberto). Depois: aviso de conquista na TV, rede no
    menu do SAROO, saves pela rede; por último NetLink (FPGA).
+
+### Tarde de 13/12/2026: o Saturn sem ninguém no controle
+
+- **Travamento do pintor**: o agente chama o hook *antes* do handler do jogo, nas duas VBlanks (Daytona registra as duas por SYS_SETUINT). Pintando na VBlank-out (nível 14), a VBlank-in (nível 15) entrava no meio: o handler de VBlank-in do jogo rodava antes do de VBlank-out daquele quadro (ordem invertida) e a medição de 165 linhas incluía o handler do jogo. Agora o pintor só pinta com IMASK 15 (`stc sr`); a janela VDP2 continua em toda entrada.
+- **Controle remoto** (`ss-agent/control.S` em 0x02F20000, `firmware/src/saturn.cpp`): `POST /saturn action=reset` (num jogo: hook → SMPC SYSRES 0x0D; no menu: bit 31 do controle virtual), `action=launch&name=Daytona` (linha do IMGINFO 0x61080000: contagem LE, offsets LE em +4; reset, A, RT por página de 12, DOWN, A; espera LAUNCHES mudar), `action=press&buttons=0x0400`.
+- O controle virtual: o literal de `pad_read` (0x020010E2) em 0x0200301C passa a apontar pra `vpad` (0x02F20040), que soma os bits de +0x100 e conta chamadas em +0x104 (menu vivo). Só vale depois do próximo reset (o Saturn guarda o literal em cache).
+- Limite: jogo travado com interrupções desligadas (CALLS do agente parado) não é alcançável pelo cartucho. Só o botão de reset do console, ou tomada inteligente com Saturn **e** placa juntos (USB nunca ligado com o Saturn desligado).
