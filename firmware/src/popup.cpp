@@ -22,7 +22,7 @@
 #include "popup_blob.h"
 
 extern const char *const LINK_VERSION;
-static const uint32_t PAINTER_MCU = 0x61F10000, PAINTER_SS = 0x02F10000, CLOSING = 0x300, DATA = 0x310, STATS = 0x8A8;  // STATS +8: paints done (diagnosis)
+static const uint32_t PAINTER_MCU = 0x61F10000, PAINTER_SS = 0x02F10000, CLOSING = 0x400, DATA = 0x410, STATS = 0x9A8;  // STATS: 164 bytes of diagnosis (popup.S)
 static const uint32_t CTL = 0x61F00400, HOOK_ON = 48, HOOK = 52;
 // The data block (popup.S): +0 navy, gold; +4 a colour for each of the 34 text rows; +0x48 16 badge colours;
 // +0x68 the badge, 32 rows of 16 bytes; +0x268 the text, 34 rows of 24 bytes (leftmost pixel in the top bit).
@@ -198,15 +198,15 @@ static void show(const Item &item) {
         for (int k = 0; k < 16; k++) be16(data + 0x48 + k * 2, GOLD);  // no badge: a gold square, as SC64 Link does
     }
 
-    uint8_t zero[16] = {}, one[4] = {0, 0, 0, 1}, address[4];
+    uint8_t zero[164] = {}, one[4] = {0, 0, 0, 1}, address[4];
     put32(address, PAINTER_SS);
     if (!cart_take(3000)) return;
     bool ok = hook(false);
     cart_give();
     delay(40);  // an entry in flight ends before its picture changes under it
     if (!ok || !cart_take(3000)) return;
-    ok = cart_write(PAINTER_MCU, popup_blob, sizeof popup_blob) && cart_write(PAINTER_MCU + CLOSING, zero, sizeof zero) &&
-         cart_write(PAINTER_MCU + DATA, data, sizeof data) && cart_write(PAINTER_MCU + STATS, zero, 12) && cart_write(CTL + HOOK, address, 4) && hook(true);
+    ok = cart_write(PAINTER_MCU, popup_blob, sizeof popup_blob) && cart_write(PAINTER_MCU + CLOSING, zero, 16) &&
+         cart_write(PAINTER_MCU + DATA, data, sizeof data) && cart_write(PAINTER_MCU + STATS, zero, sizeof zero) && cart_write(CTL + HOOK, address, 4) && hook(true);
     cart_give();
     if (!ok) return logf("popup: could not be placed");
     logf("popup: %s / %s", item.line[0], item.line[1]);

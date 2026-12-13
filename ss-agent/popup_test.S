@@ -40,6 +40,16 @@
 	.section .test, "ax"
 	.global _start
 _start:
+	put	0x25c00000, 0x00000000		! VDP1 list: a sprite, next
+	put	0x25c00004, 0x00280000		! 16 bits a pixel
+	put	0x25c00008, 0x06000208		! texture at 0x3000, 16 x 8: 256 bytes, to 0x3100
+	put	0x25c00020, 0x20040010		! polygon, call 0x80
+	put	0x25c00024, 0x00040000		! Gouraud
+	put	0x25c0003c, 0x20000000		! its table at 0x10000
+	put	0x25c00080, 0x70000000		! a skipped sprite, return: to 0x40
+	put	0x25c00088, 0x0a000101		! its texture at 0x5000 is not drawn
+	put	0x25c00040, 0x10040020		! assign 0x100
+	put	0x25c00100, 0x80000000		! END
 	put	data, 0x9421833f		! navy, gold
 	put	data+4, 0xffff0000		! text row 0 in white
 	put	data+0x48, 0x8000801f		! palette 0 black, 1 red
@@ -49,9 +59,53 @@ _start:
 	put	0x25d00014, 0x00001000		! MODR: version 1, TVM 0
 	put	0x25d00010, 0			! EDSR: VDP1 still drawing
 	put	state+4, 1
+	mov	#4, r4
+	mov	#5, r5
+	mov	#6, r6
+	mov	#7, r7
+	mov	#8, r8
+	mov	#9, r9
+	mov	#10, r10
+	mov	r15, r11
 	intr
+	mov	#53, r0			! the probe keeps r4-r10 and the stack
+	mov	r4, r0
+	cmp/eq	#4, r0
+	bf	.bad
+	mov	r5, r0
+	cmp/eq	#5, r0
+	bf	.bad
+	mov	r6, r0
+	cmp/eq	#6, r0
+	bf	.bad
+	mov	r7, r0
+	cmp/eq	#7, r0
+	bf	.bad
+	mov	r8, r0
+	cmp/eq	#8, r0
+	bf	.bad
+	mov	r9, r0
+	cmp/eq	#9, r0
+	bf	.bad
+	mov	r10, r0
+	cmp/eq	#10, r0
+	bf	.bad
+	cmp/eq	r15, r11
+	bt	.good
+.bad:	mov	#53, r4
+	mov	#1, r3
+	trapa	#0x11
+.good:
 	expect	1, BASE, 0			! nothing painted, and the next end of frame will paint
 	expect	2, state+4, 0
+	expect	45, stats+12, 1			! the probe ran once, on the first call
+	expect	46, stats+16, 0x100		! END there
+	expect	47, stats+20, 5
+	expect	48, stats+24, 0x100
+	expect	49, stats+28, 0x3100
+	expect	50, stats+36, 0x01000001	! pages 0 (the list) and 3 (the texture)
+	expect	51, stats+40, 0		! not 5: skipped
+	expect	52, stats+52, 0x01000000	! page 16: the Gouraud table
 	expect	3, 0x25f800c0, 0x0050000c	! window 0: x 40 (bits 9-1), y 12
 	expect	4, 0x25f800c4, 0x022e0033	! to x 279, y 51
 	expect	5, 0x25f800d0, 0x02020202	! NBG0-3 transparent inside

@@ -54,13 +54,21 @@
 	.endm
 
 	.section .text
-	.global popup, closing, state, data
+	.global popup, closing, state, data, stats
 popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov.l	.stats, r1	! diagnosis: calls, and the last EDSR (high half) and MODR seen
 	mov.l	@r1, r0
 	add	#1, r0
 	mov.l	r0, @r1
-	mov.l	.edsr, r2
+	and	#63, r0		! every 64th call (and the first), walk VDP1's command list
+	cmp/eq	#1, r0
+	bf	0f
+	sts.l	pr, @-r15
+	bsr	probe
+	nop
+	lds.l	@r15+, pr
+	mov.l	.stats, r1
+0:	mov.l	.edsr, r2
 	mov.w	@(6, r2), r0
 	extu.w	r0, r3
 	mov.w	@r2, r0
@@ -284,6 +292,8 @@ fill:				! r7 longs of r0 at r5
 	rts
 	nop
 
+
+
 	.balign 4
 .dat:		.long data + THROUGH
 .fb:		.long FB
@@ -293,9 +303,176 @@ fill:				! r7 longs of r0 at r5
 	.balign 4
 .stats:		.long stats + THROUGH
 
+probe:				! read only: VDP1's command list as the game left it, to find where a box of ours could
+	mov.l	.stats3, r1	! hang off it. stats +12 probes, +16 the END's offset (-1: none in LIM commands), +20
+	mov.l	r15, @(32, r1)	! commands walked, +24 the highest command offset, +28 the highest end of a drawn
+	mov.l	r4, @-r15	! sprite's texture, +32 the game's stack at the last probe, +36 one byte for each 4 KB
+	mov.l	r5, @-r15	! of VRAM, set where the list, a texture, a colour table or a Gouraud table lies (all
+	mov.l	r6, @-r15	! but the probes kept over probes). Nothing on the game's stack beyond the registers:
+	mov.l	r7, @-r15	! a 128-byte map there froze Daytona USA at once (13/12/2026).
+	mov.l	r8, @-r15
+	mov.l	r9, @-r15
+	mov.l	r10, @-r15
+	mov.l	r11, @-r15
+	sts.l	pr, @-r15
+	mov	#1, r11
+	mov	r1, r10
+	add	#36, r10	! the map
+	mov.l	@(24, r1), r5
+	mov.l	@(28, r1), r6
+	mov.l	.vram, r2
+	mov	#0, r3		! the command's offset
+	mov	#0, r4		! where a return goes
+	mov	#0, r7
+1:	add	#1, r7
+	mov.w	.lim, r0
+	cmp/hi	r0, r7
+	bt	8f
+	cmp/hi	r5, r3
+	bf	2f
+	mov	r3, r5
+2:	mov	r2, r1
+	add	r3, r1
+	mov.w	@r1, r0		! CMDCTRL
+	cmp/pz	r0
+	bf	7f		! END
+	tst	#8, r0		! clipping and local coordinates draw nothing
+	bf	3f
+	swap.b	r0, r0
+	tst	#0x40, r0	! skipped
+	bf	3f
+	mov.w	@(4, r1), r0	! CMDPMOD
+	tst	#4, r0
+	bt	4f
+	mov.w	@(28, r1), r0	! Gouraud table: CMDGRDA / 8, 8 bytes
+	extu.w	r0, r8
+	shll2	r8
+	shll	r8
+	mov	r8, r9
+	bsr	mark
+	add	#8, r9
+4:	mov.w	@r1, r0
+	tst	#12, r0		! sprites (0-3) from here: their colour table and texture
+	bf	3f
+	mov.w	@(4, r1), r0
+	shlr2	r0
+	shlr	r0
+	and	#7, r0
+	cmp/eq	#1, r0
+	bf	5f
+	mov.w	@(6, r1), r0	! colour mode 1: CMDCOLR / 8 is a 32-byte table
+	extu.w	r0, r8
+	shll2	r8
+	shll	r8
+	mov	r8, r9
+	bsr	mark
+	add	#32, r9
+5:	mov.w	@(10, r1), r0	! CMDSIZE: width / 8 in bits 13-8, height below
+	extu.b	r0, r9
+	shlr8	r0
+	and	#0x3f, r0
+	mov	#0, r8
+	tst	r0, r0
+	bt	6f
+9:	dt	r0		! no mulu: the game's MACL is live under us
+	bf/s	9b
+	add	r9, r8
+	shll2	r8		! bytes at 4 bits a pixel
+	mov.w	@(4, r1), r0	! colour mode, bits 5-3
+	shlr2	r0
+	shlr	r0
+	and	#7, r0
+	cmp/eq	#5, r0
+	bf	10f
+	shll	r8		! 16 bits
+10:	tst	#6, r0
+	bt	6f
+	shll	r8		! 8 bits and up
+6:	mov.w	@(8, r1), r0	! CMDSRCA / 8
+	extu.w	r0, r0
+	shll2	r0
+	shll	r0
+	mov	r8, r9
+	add	r0, r9
+	mov	r0, r8
+	cmp/hi	r6, r9
+	bf	11f
+	mov	r9, r6
+11:	bsr	mark
+	nop
+3:	mov.w	@r1, r0		! jump mode, bits 13-12: next, assign, call, return
+	shlr8	r0
+	shlr2	r0
+	shlr2	r0
+	and	#3, r0
+	tst	r0, r0
+	bf	9f
+	bra	1b
+	add	#32, r3
+9:	cmp/eq	#3, r0
+	bf	10f
+	bra	1b
+	mov	r4, r3
+10:	cmp/eq	#2, r0
+	bf	11f
+	mov	r3, r4
+	add	#32, r4
+11:	mov.w	@(2, r1), r0	! CMDLINK / 8
+	extu.w	r0, r3
+	shll2	r3
+	bra	1b
+	shll	r3
+8:	mov	#-1, r3
+	bra	12f
+	nop
+7:	mov	#0, r8		! the list itself, END included
+	mov	r3, r9
+	bsr	mark
+	add	#32, r9
+12:	mov.l	.stats3, r1
+	mov.l	@(12, r1), r0
+	add	#1, r0
+	mov.l	r0, @(12, r1)
+	mov.l	r3, @(16, r1)
+	mov.l	r7, @(20, r1)
+	mov.l	r5, @(24, r1)
+	mov.l	r6, @(28, r1)
+	lds.l	@r15+, pr
+	mov.l	@r15+, r11
+	mov.l	@r15+, r10
+	mov.l	@r15+, r9
+	mov.l	@r15+, r8
+	mov.l	@r15+, r7
+	mov.l	@r15+, r6
+	mov.l	@r15+, r5
+	rts
+	mov.l	@r15+, r4
 
-	.org 0x300
+mark:				! the 4 KB pages of [r8, r9) in the map at r10 (r11 = 1); uses r0, r8, r9
+	add	#-1, r9
+	shlr8	r9
+	shlr2	r9
+	shlr2	r9
+	shlr8	r8
+	shlr2	r8
+	shlr2	r8
+1:	mov	r8, r0
+	and	#127, r0	! VRAM is 512 KB
+	mov.b	r11, @(r0, r10)
+	cmp/hs	r9, r8
+	bf/s	1b
+	add	#1, r8
+	rts
+	nop
+
+	.balign 4
+.stats3:	.long stats + THROUGH
+.vram:		.long 0x25c00000
+.lim:		.word 2048
+
+
+	.org 0x400
 closing:	.long 0, 0	! set by the Link before it turns the hook off
 state:		.long 0, 0	! painting now; this frame painted
 data:		.space 0x598
-stats:		.long 0, 0, 0	! hook calls; the last EDSR << 16 | MODR; paints done (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
+stats:		.space 164	! hook calls; the last EDSR << 16 | MODR; paints done; the probe's (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
