@@ -2,145 +2,138 @@
 // Loaded by the stock SAROO bootloader from /SAROO/mcuapp.bin into ITCM (0x00000000) and jumped to.
 // The bootloader already set: clocks (CPU 400 MHz, AHB 200 MHz), HSI48 on, USB kernel clock = HSI48,
 // PWR USB33DEN/USBREGEN, GPIOA PA10/11/12 = AF10 (OTG_FS), OTG2_FS clock enabled. PC13 = LED.
+// Measured on a V1.37B (12/12/2026): with USBREGEN left on, D+ never rises (LQFP100 has no VDD50USB pin, the
+// regulator has no input). Clearing it is what makes the port enumerate.
 // Goal: enumerate as a USB CDC serial port on the host so we know the micro-USB works on this board.
 #include <string.h>
 #include <stdio.h>
 #include "stm32h7xx.h"
 #include "tusb.h"
+#include "device/dcd.h"
+#include "monitor.h"
 
-uint32_t SystemCoreClock = 400000000;  // set by the bootloader, used by TinyUSB (turnaround calc)
+extern uint32_t SystemCoreClock;
 
 static volatile uint32_t ms;
-void SysTick_Handler(void) { ms++; }
+static volatile int stage;  // 0 boot, 5 inside tusb_init, 4 tusb_init failed, 9 running
+static volatile int saw_reset;
+
+static volatile int lines_ok;  // D+/D- reach a host (see host_on_lines)
+
+// LED (PC13, lit when LOW: D1 goes to 3V3) says where USB got to, in two ways.
+// Polarity = the cable: mostly LIT with dark blinks = D+/D- reach a host; mostly DARK with lit flashes = they do not
+// (charge-only cable or power-only port: nothing in this firmware can fix that).
+// Count = N blinks every 3.5 s:
+//   1 = USB supply ready, waiting for the host     2 = USB supply NOT ready
+//   5 = bus reset seen, never configured    6 = tusb_init() failed      7 = stuck inside tusb_init()
+//   1 s lit / 1 s dark = enumerated
+// Calibration knob: while no bus reset is seen, main() flips the USB regulator every 10.5 s.
+#define USB33_READY (PWR->CR3 & PWR_CR3_USB33RDY)
+void SysTick_Handler(void) {
+  ms++;
+  int code = stage == 5 ? 7 : stage == 4 ? 6 : stage != 9 ? 0 : tud_mounted() ? -1 : saw_reset ? 5 :
+             1 + !USB33_READY;
+  uint32_t t = ms % 3500;
+  int dark = code < 0 ? (ms / 1000) & 1 : (t < (uint32_t)code * 300 && t % 300 < 150);
+  if (code >= 0 && !lines_ok) dark = !dark;
+  GPIOC->BSRR = dark ? (1u << 13) : (1u << (13 + 16));
+}
 void OTG_FS_IRQHandler(void) { tud_int_handler(0); }
 
-static void led(int on) { GPIOC->BSRR = on ? (1u << 13) : (1u << (13 + 16)); }
-
-static int wait_flag(volatile uint32_t *reg, uint32_t mask) {
-  for (uint32_t t = 0; t < 1000000; t++)
-    if (*reg & mask) return 1;
-  return 0;
+static void delay(uint32_t n) {
+  for (uint32_t t = ms + n; ms < t;) {}
 }
 
-static int usb33_ok, hsi48_ok;
-
-static void usb_hw_init(void) {
-  // HSI48 (bootloader enables it; make sure) + USB kernel clock = HSI48
-  RCC->CR |= RCC_CR_HSI48ON;
-  hsi48_ok = wait_flag(&RCC->CR, RCC_CR_HSI48RDY);
-  RCC->D2CCIP2R = (RCC->D2CCIP2R & ~RCC_D2CCIP2R_USBSEL_Msk) | (3u << RCC_D2CCIP2R_USBSEL_Pos);
-
-  // CRS: trim HSI48 from USB SOF so FS timing stays in spec (bootloader leaves CRS off)
-  RCC->APB1HENR |= RCC_APB1HENR_CRSEN;
-  CRS->CFGR = (CRS->CFGR & ~CRS_CFGR_SYNCSRC_Msk) | CRS_CFGR_SYNCSRC_1;  // 10 = USB2 OTG_FS SOF
-  CRS->CR |= CRS_CR_AUTOTRIMEN | CRS_CR_CEN;
-
-  // USB PHY supply detector
-  PWR->CR3 |= PWR_CR3_USB33DEN;
-  usb33_ok = wait_flag(&PWR->CR3, PWR_CR3_USB33RDY);
-
-  // Pins: PA11/PA12 AF10 (bootloader does it; repeat so this app also works standalone)
-  GPIOA->MODER = (GPIOA->MODER & ~(0xfu << 22)) | (0xau << 22);
-  GPIOA->AFR[1] = (GPIOA->AFR[1] & ~(0xffu << 12)) | (0xaau << 12);
-  GPIOA->OSPEEDR |= (0xfu << 22);
-
-  RCC->AHB1ENR |= RCC_AHB1ENR_USB2OTGFSEN;
-  RCC->AHB1LPENR &= ~RCC_AHB1LPENR_USB2OTGFSULPILPEN;  // H7 FS-PHY quirk (TinyUSB also does it)
-  (void)RCC->AHB1ENR;
+// Cable check, with the USB pull-up off: a host puts 15k pull-downs on D+ and D-, which beat our ~40k pull-ups.
+// Both lines low with our pull-ups on = the data wires reach a host. Pull-down first so the Schmitt inputs start low.
+static int host_on_lines(void) {
+  uint32_t moder = GPIOA->MODER, pupdr = GPIOA->PUPDR;
+  GPIOA->MODER = moder & ~(0xfu << 22);                   // PA11/PA12 plain inputs
+  GPIOA->PUPDR = (pupdr & ~(0xfu << 22)) | (0xau << 22);  // pull-down
+  delay(5);
+  GPIOA->PUPDR = (pupdr & ~(0xfu << 22)) | (0x5u << 22);  // pull-up
+  delay(20);
+  int low = !(GPIOA->IDR & (3u << 11));
+  GPIOA->PUPDR = pupdr;
+  GPIOA->MODER = moder;
+  return low;
 }
 
-static void cdc_puts(const char *s) {
-  size_t n = strlen(s);
-  while (n) {
-    uint32_t w = tud_cdc_write(s, n);
-    s += w;
-    n -= w;
-    if (n) tud_task(), tud_cdc_write_flush();
-  }
-  tud_cdc_write_flush();
+void tud_event_hook_cb(uint8_t rhport, uint32_t eventid, bool in_isr) {
+  (void)rhport, (void)in_isr;
+  if (eventid == DCD_EVENT_BUS_RESET) saw_reset = 1;
 }
 
-static void cmd_info(void) {
-  char b[160];
-  const uint32_t *uid = (const uint32_t *)UID_BASE;
-  snprintf(b, sizeof b, "chip  : DEVID=0x%03lx REVID=0x%04lx UID=%08lx%08lx%08lx\r\n", DBGMCU->IDCODE & 0xfff,
-           DBGMCU->IDCODE >> 16, uid[2], uid[1], uid[0]);
-  cdc_puts(b);
-  snprintf(b, sizeof b, "clock : RCC_CFGR=0x%08lx PLL1DIVR=0x%08lx D2CCIP2R=0x%08lx\r\n", RCC->CFGR, RCC->PLL1DIVR,
-           RCC->D2CCIP2R);
-  cdc_puts(b);
-  snprintf(b, sizeof b, "usb   : HSI48=%s USB33=%s CRS_ISR=0x%08lx trim=%lu\r\n", hsi48_ok ? "ok" : "FAIL",
-           usb33_ok ? "ok" : "FAIL", CRS->ISR, (CRS->CR >> 8) & 0x3f);
-  cdc_puts(b);
-  snprintf(b, sizeof b, "uptime: %lu ms   build: " __DATE__ " " __TIME__ "\r\n", ms);
-  cdc_puts(b);
+// Copies r1 bytes from r0 to ITCM 0 and starts that image the way the bootloader does (MSP = [0], jump to [4],
+// interrupts enabled: the stock app never enables them itself and RTX dies on its first SVC without them).
+// Position independent: cmd_boot runs a copy of it from outside ITCM, since ITCM is what gets overwritten.
+__attribute__((naked, noinline, aligned(4))) static void reloc(uint32_t src, uint32_t len) {
+  (void)src, (void)len;
+  __asm__("cpsid i\n movs r2,#0\n 1: ldr r3,[r0],#4\n str r3,[r2],#4\n subs r1,#4\n bgt 1b\n dsb\n isb\n"
+          "movs r2,#0\n ldr r3,[r2]\n msr msp,r3\n ldr r3,[r2,#4]\n cpsie i\n bx r3\n");
 }
 
-static void handle_line(char *l) {
-  if (!strcmp(l, "info")) cmd_info();
+// boot <src> <len> [1]: run another ITCM image that was staged in RAM with load (no SD card swap).
+// With the 1, the USB regulator is switched back on first, which is the state the real bootloader hands over.
+static void cmd_boot(uint32_t src, uint32_t n, int like_bootloader) {
+  mon_puts("boot\r\n");
+  delay(20);
+  tud_disconnect();
+  delay(30);
+  __disable_irq();
+  SysTick->CTRL = 0;
+  for (int i = 0; i < 8; i++) NVIC->ICER[i] = 0xffffffff, NVIC->ICPR[i] = 0xffffffff;
+  if (like_bootloader) PWR->CR3 |= PWR_CR3_USBREGEN;
+  uint8_t *spot = (uint8_t *)0x2407ffc0;  // ponytail: fixed spot at the top of AXI SRAM, images must stay below it
+  memcpy(spot, (void *)((uint32_t)reloc & ~1u), 64);
+  ((void (*)(uint32_t, uint32_t))(spot + 1))(src, n);
+}
+
+uint32_t mon_ms(void) { return ms; }
+void mon_pump(void) { tud_task(); }
+void mon_info_more(void) { mon_puts(lines_ok ? "cable : data lines reach a host\r\n" : "cable : NO host on the data lines\r\n"); }
+
+int mon_cmd(char *l) {
+  uint32_t a, n, f = 0;
+  if (sscanf(l, "boot %lx %lx %lu", &a, &n, &f) >= 2) cmd_boot(a, n, f);
+  else if (sscanf(l, "go %lx", &a) == 1) ((void (*)(void))(a | 1))(), mon_puts("ret\r\n");
   else if (!strcmp(l, "reboot")) {
-    cdc_puts("reboot -> bootloader\r\n");
+    mon_puts("reboot -> bootloader\r\n");
     for (uint32_t t = ms + 50; ms < t;) tud_task();
     NVIC_SystemReset();
-  } else if (*l) {
-    cdc_puts("eco: ");
-    cdc_puts(l);
-    cdc_puts("\r\n");
-  }
-  cdc_puts("SAROO> ");
+  } else return 0;
+  return 1;
 }
 
 int main(void) {
-  usb_hw_init();
-
   SysTick->LOAD = SystemCoreClock / 1000 - 1;
   SysTick->VAL = 0;
   SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
   __enable_irq();
 
-  tusb_init();
+  lines_ok = host_on_lines();
+  mon_usb_hw_init();
+  stage = 5;
+  if (!tusb_init()) {
+    stage = 4;
+    for (;;) {}
+  }
+  tud_connect();
+  stage = 9;
 
-  char line[64];
-  size_t len = 0;
-  int greeted = 0;
-  uint32_t next_blink = 0;
-  int led_on = 0;
-
+  uint32_t next_flip = ms + 10500;
   for (;;) {
     tud_task();
+    mon_poll();
 
-    // LED: fast blink = waiting for host, slow blink = enumerated
-    if (ms >= next_blink) {
-      led_on ^= 1;
-      led(led_on);
-      next_blink = ms + (tud_mounted() ? 1000 : 125);
-    }
-
-    if (!tud_cdc_connected()) {
-      greeted = 0;
-      continue;
-    }
-    if (!greeted) {
-      greeted = 1;
-      cdc_puts("\r\n*** SAROO USB OK (saroo-net fw-usbtest) ***\r\n");
-      cmd_info();
-      cdc_puts("comandos: info, reboot\r\nSAROO> ");
-    }
-    while (tud_cdc_available()) {
-      char c = (char)tud_cdc_read_char();
-      if (c == '\r' || c == '\n') {
-        cdc_puts("\r\n");
-        line[len] = 0;
-        handle_line(line);
-        len = 0;
-      } else if ((c == 0x7f || c == 0x08) && len) {
-        len--;
-        cdc_puts("\b \b");
-      } else if (c >= 0x20 && len < sizeof line - 1) {
-        line[len++] = c;
-        tud_cdc_write_char(c);
-        tud_cdc_write_flush();
-      }
+    // Calibration knob: no host has reset the bus yet, so try the other USB regulator setting (see LED codes)
+    if (!saw_reset && ms >= next_flip) {
+      tud_disconnect();
+      PWR->CR3 ^= PWR_CR3_USBREGEN;
+      delay(50);
+      lines_ok = host_on_lines();
+      tud_connect();
+      next_flip = ms + 10500;
     }
   }
 }

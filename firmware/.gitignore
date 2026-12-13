@@ -1,0 +1,4 @@
+.pio/
+lib/rcheevos/
+src/ui.h
+__pycache__/

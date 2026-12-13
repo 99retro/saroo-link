@@ -2,7 +2,7 @@ TC   ?= $(HOME)/toolchains/arm-gnu-toolchain-14.3.rel1-darwin-arm64-arm-none-eab
 TP   := ../third_party
 TUSB := $(TP)/tinyusb/src
 
-SRC := src/startup.c src/main.c src/usb_descriptors.c \
+SRC := src/startup.c src/main.c src/monitor.c src/usb_descriptors.c \
        $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c \
        $(TUSB)/device/usbd.c \
        $(TUSB)/class/cdc/cdc_device.c \
@@ -20,7 +20,7 @@ build/mcuapp.bin: build/mcuapp.elf
 	@ls -l $@ | awk '{print "mcuapp.bin:", $$5, "bytes (limite 65536)"}'
 	@test $$(stat -f%z $@) -le 65536
 
-build/mcuapp.elf: $(SRC) src/tusb_config.h link.ld
+build/mcuapp.elf: $(SRC) src/tusb_config.h src/monitor.h link.ld
 	@mkdir -p build
 	$(TC)gcc $(CFLAGS) $(SRC) $(LDFLAGS) -o $@
 

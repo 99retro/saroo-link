@@ -1,0 +1,261 @@
+<!doctype html>
+<!-- SAROO Link's page: one file, packed into the firmware by scripts/embed_ui.py.
+     Pixel art in the Saturn's colours (the kit is PS1 Link's, redrawn by tools/pixel_art.py): the console's
+     black plastic for what is held or pressed, the black of a TV for what the system says, the pad's A B C.
+     Try it without a board: tools/dev_server.py. -->
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1c2f8a">
+<title>SAROO Link</title>
+<style>
+/*<sprites>*/:root{--px-sky:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAADwCAYAAAAn8sVxAAAA8UlEQVR42sWPMQoCMRREt9xqC7ES0cJuG2/hQTyFZ9hLKwl8GAgzSb6fpJhmePNgluvz+GIWR/G4fxonRnIHJyIcTgIPakcqtWMwYak7ciEdnIhwdBJ4TDuKyexiv7wbJ0ZyByciHE4CD2pHKrVjMGGpO3IhHZyIcHQSeEw7isns4nZ+NU6M5A5ORDicBB7UjlRqx2DCUnfkQjo4EeHoJPCYdhST2cVp2xsnRnIHJyIcTgIPakcqtWMwYak7ciEdnIhwdBJ4TDuKyexiXbfGiZHcwYkIh5PAg9qRSu0YTFjqjlxIByciHJ0EHtOOYvJH8QPQjbKaA9GKDQAAAABJRU5ErkJggg==);--px-logo:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA/ElEQVR42mNggAJWVo7/9MQMyAAmaGvrTheM4ggYR0fH5H9oaCJdMMguuCNgPodJ0AsLC0uMOmDUAUPYAbgKF7o4AKS+yv8BGJtGoGKYI3x7/+PEFDkAZOnLl5/AGOYIdIeAzKOJA5B9jg1jCwl0TLYDCFmOLzqQLR8wB6BbTpYDQIaS6gBc8U+0A+zO54ExzAG4HIFuOQjjspgoB8AsxuYAQvjLEQOClhPtAPQoIGQxDIMsJlQw4XQAuuX4HIFsKTImplTE6wB8iRHmQHRLCZUBJIcAIYxuMSmWU+SAAa+MRtsDow4Yng4gNQtRA2PtH4JcRQ+Mt4dM7+45AMpBohw2VczuAAAAAElFTkSuQmCC);--px-a:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAYAAAA71pVKAAAAW0lEQVR42mNgwAJYWTn+o2MGQgCm0O58HgbGawhM08uXn7BiZEOwaiQWoxiATTOyf3FqxiWJjw83gBiFuAykvmZcmLo2owcaMZoJRhXR8UyKAXiTKFlpm5xcBQBIcGmE0NFJyQAAAABJRU5ErkJggg==);--px-b:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAYAAAA71pVKAAAAV0lEQVR42mNgwAJYWTn+o2MGQgCm8MsRAwyM1xCYppcvP2HFyIZg1UgsRjEAWTM2/6IbDteMTQKXbRgGUF0zIWfTzmaiNVMU2hTHMykG4E2iZKVtcnIVAItvjcPWe+mbAAAAAElFTkSuQmCC);--px-c:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAYAAAA71pVKAAAAVUlEQVR42mNgwAJYWTn+o2MGQgCm0Lf3PwbGawhM08uXn7BiZEOwaiQWoxiArhmbn7FqxiaByzYMA4jVjNXpg18zSYFGVGhTHM+kGIA3iZKVtsnJVQD3W5ebhzVPdQAAAABJRU5ErkJggg==);--px-trophy:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAYUlEQVR42mNgQAKsrBz/icEM6AAm8f+SHVEYxSCYRrgBXw7g1PhhgcJ/ZPWDxACMMCDCAKwBiewafJoZCAFshhCtGZshJGtGN4QszRQbQLYXyMoH6AaAbMSFiTKAIheQAwD8KDB/O8M/1QAAAABJRU5ErkJggg==);--px-disc:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAe0lEQVR42mNgwANYWTn+gzADKQCmCYRPnrwGxshiBDXDNOHCOA1B1rxy2wusGKchyJpfvPmPgokyBGYAumZ8hmA1ACQJ04QccCCM0wBcfgeJy8mpgjE2A+CGUGwAuheQDSDKC7gMwIdxGkCMIUSlBZI1UyUpUyUzkZOdAZ8R4DAf4l3FAAAAAElFTkSuQmCC);--px-cart:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaklEQVR42mNgoBVgZeX4j45JNmDHjiNwjNcAbLZhMwCni0Ac254DKBibBnR5FAPks2aRhGlnADanw+T+X7IDY4IGhIYm/peTUwVjsgyAaUY3gGIvUByIdufzaBgL5GCU5AwKXVJoDECuAQBm90JBFqscQwAAAABJRU5ErkJggg==);--px-system:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWElEQVR42mNgGAUMrKwc/ynBYAPy8mrIwnADbG3dsWKYLfjkMQxAdp6OjgkYI4sRZQBMIzqmrQG+vf/BGDlQcXnB7nwebheQFYgUpQMQkJNT/U8OHhxZAQAwAeyLhsvHaQAAAABJRU5ErkJggg==);--px-save:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAATklEQVR42mNgoBZgZeX4TwrGakBoaOL/ly8/4cUgNSQboKNjAsYDZwBJXiAG09YAOTlVvJgoA3x7/2PFRBuAKwDp5wKKDSA7ECnKTOQCAKr9XxKngo1+AAAAAElFTkSuQmCC);--px-net:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAARUlEQVR42mNgGF7A7nzef2IwTs2kWIRX4MsRg//YMFEWoiskVg6rAt/e//9BmCRDYBqJESMIXr789B+EyY5Wig0YBcQBAEGRWh9+PHjWAAAAAElFTkSuQmCC);--px-plastic:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAMElEQVR42mNgAAJWVo7/uDADTEFoaCJODFYIU6SjY4KBhYUlBr8ikAA2jBIM+MIJAIsabJH+IbOKAAAAAElFTkSuQmCC);--px-key:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAMElEQVR42mNgAAJWVo7/uDADTEFeXg1ODFYIUxQamoiB5eRUB1QRSAAbJl4RMeEEAG7lexD4pTjEAAAAAElFTkSuQmCC);--px-key-down:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAAMElEQVR42mNgAAJWVo7/uDADTIGwsARODFYIU6SjY4KBQ0MTB78ikAA2jBIM+MIJAOFkavdQpYTBAAAAAElFTkSuQmCC);--px-screen:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAALklEQVR42mNgAAJWVo7/uDADTAGQwonB8jBF7Ow8GFhLy2rwKwIJYMMowYAvnADEvVdQhTLhSQAAAABJRU5ErkJggg==);--px-field:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAYAAADgkQYQAAAALklEQVR42mNgAAJWVo7/uDADTAGQwonB8jBFAgJiGDg0NHHwKwIJYMMowYAvnACmT19rQj0aqQAAAABJRU5ErkJggg==);}/*</sprites>*/
+@font-face{font-family:"Jersey 15";src:url(jersey15.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"VT323";src:url(vt323.woff2) format("woff2");font-display:swap}
+:root{--ink:#050508;--paper:#ececf4;--soft:#a9a9bb;--shelf:#08080e;--k0:#6e6e7c;--k1:#555561;--k3:#2c2c34;--k5:#131318;
+  --a:#3ecf6e;--b:#f4c430;--c:#4d8dff;--gold:#ffd23e;--bad:#ff6b6b;--u:3px;
+  --px:"Jersey 15","Arial Narrow",system-ui,sans-serif;--tx:"VT323",ui-monospace,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--shelf);-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--paper);font:400 21px/1.3 var(--tx);font-synthesis:none;overflow-x:hidden;
+  background:var(--px-sky) 0 0/12px 720px repeat-x var(--shelf);image-rendering:pixelated}
+[hidden]{display:none!important}
+a{color:var(--c);text-decoration:underline;text-decoration-thickness:var(--u);text-underline-offset:4px}
+:focus-visible{outline:var(--u) solid var(--b);outline-offset:var(--u)}
+p{margin:0;max-width:70ch}
+.screen{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:20px;padding:18px 14px 60px}
+main{display:grid;gap:20px}
+@media(min-width:820px){main{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+
+.top{display:flex;align-items:center;gap:14px}
+.mark{flex:none;width:64px;height:64px;background:var(--px-logo) 0 0/100% 100%}
+.who{flex:1;min-width:0}
+.who b{display:block;font:400 44px/.9 var(--px);letter-spacing:.02em}
+.who span{display:block;margin-top:4px;font-size:19px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* a key: the console's buttons */
+.btn,.tool{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:2px 12px;
+  border:calc(4*var(--u)) solid transparent;border-image:var(--px-key) 4 fill/calc(4*var(--u));background:none;color:var(--paper);
+  font:400 22px/1.2 var(--px);text-decoration:none;text-shadow:0 2px 0 var(--ink);letter-spacing:.02em;white-space:nowrap;cursor:pointer;
+  filter:drop-shadow(var(--u) var(--u) 0 rgba(0,0,0,.6))}
+.btn:hover,.tool:hover{transform:translateY(calc(-1*var(--u)))}
+.btn:active,.tool:active{transform:translate(var(--u),var(--u));border-image-source:var(--px-key-down);filter:none}
+.tool{font-size:20px;padding:0 6px}
+.btn i{flex:none;width:30px;height:30px;margin:-2px 0;background:var(--px-a) 0 0/30px 30px}
+.btn i.b{background-image:var(--px-b)}.btn i.c{background-image:var(--px-c)}
+
+/* a panel: a slab of the console's plastic; its title a black strip with the pad's three colours */
+.panel{min-width:0;padding:10px 12px 14px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-plastic) 4 fill/calc(4*var(--u));
+  filter:drop-shadow(calc(2*var(--u)) calc(2*var(--u)) 0 rgba(0,0,0,.6))}
+h2{display:flex;align-items:center;gap:12px;margin:-10px -12px 14px;padding:8px 12px;background:var(--ink);font:400 28px/1.1 var(--px)}
+h2 i{flex:none;width:32px;height:32px;background:0 0/32px 32px}
+h2:after{content:"";flex:none;margin-left:auto;width:42px;height:9px;background:linear-gradient(90deg,var(--a) 0 12px,transparent 12px 15px,var(--b) 15px 27px,transparent 27px 30px,var(--c) 30px)}
+.note{color:var(--soft);font-size:19px;line-height:1.2;margin-top:8px}
+
+/* what the system says: a TV that is on */
+.tv{padding:6px 10px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-screen) 4 fill/calc(4*var(--u))}
+.tv .big{font:400 30px/1.05 var(--px);overflow-wrap:anywhere}
+.tv .sub{color:var(--soft);margin-top:2px;overflow-wrap:anywhere}
+.lamp{display:inline-block;width:12px;height:12px;margin-right:8px;background:var(--bad);box-shadow:0 0 0 var(--u) var(--ink)}
+.lamp.on{background:var(--a)}
+.meter{height:18px;margin-top:10px;background:var(--ink);padding:var(--u)}
+.meter b{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--gold) 0 9px,transparent 9px 12px)}
+pre{margin:10px 0 0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:400 17px/1.15 var(--tx);color:#8dfc9f}
+
+.list{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto}
+.list li{display:flex;align-items:center;gap:10px;padding:3px 4px;border-bottom:var(--u) dotted var(--k1)}
+.list li:last-child{border:0}
+.list .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .v{flex:none;color:var(--soft);font-size:18px}
+.list i{flex:none;width:16px;height:16px;background:var(--px-trophy) 0 0/16px 16px}
+.list li.no i{opacity:.18;filter:grayscale(1)}
+
+label{display:block;color:var(--soft);font-size:19px;margin:10px 0 2px}
+input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-field) 4 fill/calc(4*var(--u));background:none;color:var(--paper);font:400 22px/1.2 var(--tx);outline:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);padding:4px 14px;background:var(--b);color:var(--ink);font:400 22px/1.2 var(--px);box-shadow:var(--u) var(--u) 0 var(--ink)}
+@media(max-width:480px){.who b{font-size:34px}.mark{width:48px;height:48px}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="screen">
+  <header class="top">
+    <div class="mark" role="img" aria-label="SAROO Link"></div>
+    <div class="who"><b>SAROO Link</b><span id="where">…</span></div>
+    <button class="tool" id="lang" type="button">PT</button>
+  </header>
+  <main>
+    <section class="panel wide">
+      <h2><i style="background-image:var(--px-system)"></i><span data-t="now">Now</span></h2>
+      <div class="tv">
+        <div class="big" id="game">…</div>
+        <div class="sub" id="ra-status"></div>
+        <div class="meter" id="meter" hidden><b></b></div>
+        <div class="sub" id="last" hidden></div>
+      </div>
+      <p class="note"><span class="lamp" id="cart-lamp"></span><span id="cart-text"></span></p>
+    </section>
+
+    <section class="panel">
+      <h2><i style="background-image:var(--px-disc)"></i><span data-t="games">Games on the card</span></h2>
+      <ul class="list" id="games"></ul>
+      <p class="note" id="games-note"></p>
+    </section>
+
+    <section class="panel">
+      <h2><i style="background-image:var(--px-trophy)"></i>RetroAchievements</h2>
+      <p id="ra-user"></p>
+      <form data-post="/ra" id="ra-in">
+        <div class="two"><div><label data-t="user">User</label><input name="user" autocomplete="username"></div>
+        <div><label data-t="password">Password</label><input name="password" type="password" autocomplete="current-password"></div></div>
+        <div class="acts"><button class="btn"><i></i><span data-t="login">Log in</span></button></div>
+      </form>
+      <form data-post="/ra" id="ra-out" hidden><input type="hidden" name="logout" value="1">
+        <div class="acts"><button class="btn"><i class="b"></i><span data-t="logout">Log out</span></button></div></form>
+      <p class="note" data-t="ra-note">Softcore: the Link sees most frames of the game, not all of them. The password is exchanged for a token; only the token is kept.</p>
+    </section>
+
+    <section class="panel">
+      <h2><i style="background-image:var(--px-save)"></i><span data-t="saves">Saves</span></h2>
+      <p id="saves-note"></p>
+      <div class="acts">
+        <form data-post="/saves"><button class="btn"><i></i><span data-t="copy">Copy now</span></button></form>
+        <a class="btn" href="/saves/SS_SAVE.BIN" download><i class="c"></i><span data-t="current">Current</span></a>
+        <a class="btn" href="/saves/previous.bin" download><i class="c"></i><span data-t="previous">Previous</span></a>
+      </div>
+      <p class="note" data-t="saves-note">The Saturn's internal saves of every game (SS_SAVE.BIN on the card), copied when the SAROO shows up.</p>
+    </section>
+
+    <section class="panel">
+      <h2><i style="background-image:var(--px-net)"></i>NetLink</h2>
+      <p id="netlink-now"></p>
+      <form data-post="/netlink">
+        <div class="two"><div><label data-t="peer">Other player</label><input name="peer" id="netlink-peer" autocapitalize="off" placeholder="192.168.1.60:1337"></div>
+        <div><label data-t="answer-port">Our port</label><input name="port" id="netlink-port" inputmode="numeric" placeholder="1337"></div></div>
+        <div class="acts"><button class="btn"><i></i><span data-t="save">Save</span></button></div>
+      </form>
+      <p class="note" data-t="netlink-note">The modem of the Saturn's NetLink, with the internet as its telephone line. In the game, any number calls the other player above; a number like *192,168,1,60*1337 (commas for dots) calls that address. Emulators with NetLink (Yabause, Kronos) can be the other side.</p>
+    </section>
+
+    <section class="panel wide">
+      <h2><i style="background-image:var(--px-net)"></i><span data-t="network">Network</span></h2>
+      <p id="wifi-now"></p>
+      <form data-post="/wifi">
+        <div class="two"><div><label>Wi-Fi</label><input name="ssid" autocapitalize="off"></div>
+        <div><label data-t="password">Password</label><input name="password" type="password"></div></div>
+        <div class="acts"><button class="btn"><i></i><span data-t="save-restart">Save and restart</span></button></div>
+      </form>
+      <form data-post="/mqtt">
+        <div class="two"><div><label>MQTT <span data-t="broker">broker (empty: off)</span></label><input name="host" id="mqtt-host" autocapitalize="off"></div>
+        <div><label data-t="port">Port</label><input name="port" inputmode="numeric" placeholder="1883"></div>
+        <div><label data-t="user">User</label><input name="user" autocapitalize="off"></div>
+        <div><label data-t="password">Password</label><input name="password" type="password"></div></div>
+        <div class="acts"><button class="btn"><i></i><span data-t="save">Save</span></button></div>
+      </form>
+      <p class="note">MQTT: <span id="mqtt-now"></span></p>
+    </section>
+
+    <section class="panel wide">
+      <h2><i style="background-image:var(--px-cart)"></i>SAROO</h2>
+      <div class="tv"><pre id="cart-info"></pre></div>
+      <div class="tv" style="margin-top:12px"><pre id="log"></pre></div>
+    </section>
+  </main>
+</div>
+<div id="toast" hidden></div>
+<script>
+const LANGS = /*LANGS*/{};
+let lang = localStorage.lang || ((navigator.language || "").startsWith("pt") ? "pt" : "en");
+const t = key => (LANGS[lang] || {})[key] || (LANGS.en || {})[key] || key;
+const $ = id => document.getElementById(id);
+let last = null, games = null;
+
+function words() {
+  document.documentElement.lang = lang;
+  $("lang").textContent = lang == "pt" ? "EN" : "PT";
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = t(e.dataset.t));
+  if (last) status(last);
+  if (games) list(games);
+}
+$("lang").onclick = () => { localStorage.lang = lang = lang == "pt" ? "en" : "pt"; words(); };
+
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $("toast").hidden = true, 2500);
+}
+
+function status(s) {
+  last = s;
+  const link = s.link, ra = link.ra;
+  $("where").textContent = (s.ap ? t("ap") : s.ssid + "  " + link.ip) + "  ·  v" + link.version;
+  $("game").textContent = ra.tracking ? ra.game : t(link.cart ? "no-game" : "no-cart");
+  $("ra-status").textContent = ra.status;
+  $("meter").hidden = !ra.tracking || !ra.total;
+  $("meter").firstChild.style.width = (ra.total ? 100 * ra.unlocked / ra.total : 0) + "%";
+  $("last").hidden = !ra.unlock.title;
+  $("last").textContent = t("last") + ": " + ra.unlock.title + " (" + ra.unlock.points + ")";
+  $("cart-lamp").className = "lamp" + (link.cart ? " on" : "");
+  $("cart-text").textContent = t(link.cart ? "cart-on" : "cart-off") + (link.tv ? "  ·  TV: " + link.tv : "");
+  $("ra-user").textContent = ra.user ? t("as") + " " + ra.user : t("nobody");
+  $("ra-in").hidden = !!ra.user;
+  $("ra-out").hidden = !ra.user;
+  $("saves-note").textContent = s.saves;
+  $("wifi-now").textContent = s.ap ? t("ap") : s.ssid + "  " + link.ip + "  " + link.rssi + " dBm";
+  $("mqtt-now").textContent = s.mqtt;
+  if (document.activeElement != $("mqtt-host") && !$("mqtt-host").value) $("mqtt-host").value = s.mqtt_host;
+  const phone = s.netlink;
+  $("netlink-now").textContent = phone.fpga ? t("nl-" + phone.state.replace(/ /g, "-")) + "  ·  " + link.ip + ":" + phone.port : t(phone.fpga === false ? "nl-none" : "nl-wait");
+  if (document.activeElement != $("netlink-peer") && !$("netlink-peer").value) $("netlink-peer").value = phone.peer;
+  if (document.activeElement != $("netlink-port") && !$("netlink-port").value) $("netlink-port").value = phone.port;
+  $("cart-info").textContent = s.cart_info || "—";
+  const log = $("log"), bottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  log.textContent = s.log;
+  if (bottom) log.scrollTop = log.scrollHeight;
+}
+
+function list(g) {
+  games = g;
+  const ul = $("games");
+  ul.textContent = "";
+  let known = 0;
+  for (const game of g.games) {
+    const li = document.createElement("li"), n = document.createElement(game.id ? "a" : "span"), v = document.createElement("span");
+    li.className = game.set ? "" : "no";
+    li.appendChild(document.createElement("i"));
+    n.className = "n";
+    n.textContent = game.name;
+    if (game.id) { n.href = "https://retroachievements.org/game/" + game.id; n.target = "_blank"; n.rel = "noopener"; known += !!game.set; }
+    v.className = "v";
+    v.textContent = game.product || "";
+    li.append(n, v);
+    ul.appendChild(li);
+  }
+  $("games-note").textContent = g.scanning ? t("scanning") : g.games.length ? t("known").replace("%s", known).replace("%s", g.games.length) : t("no-games");
+}
+
+async function poll() {
+  try {
+    status(await (await fetch("/api/status")).json());
+    if (!games || games.scanning || !games.games.length) list(await (await fetch("/api/games")).json());
+  } catch (e) { $("where").textContent = t("lost"); }
+  setTimeout(poll, 3000);
+}
+
+document.querySelectorAll("form[data-post]").forEach(form => form.onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await fetch(form.dataset.post, {method: "POST", body: new URLSearchParams(new FormData(form)), redirect: "manual"});
+    toast(t("sent"));
+    form.querySelectorAll("input[type=password]").forEach(i => i.value = "");
+  } catch (e) { toast(t("lost")); }
+});
+
+words();
+poll();
+</script>
+</body>
+</html>

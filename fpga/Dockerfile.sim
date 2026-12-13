@@ -1,0 +1,4 @@
+# Icarus Verilog, to run netuart_tb.v on any computer.
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends iverilog make && rm -rf /var/lib/apt/lists/*
+WORKDIR /work
