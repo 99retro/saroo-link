@@ -4,6 +4,7 @@
 
 extern const char *const LINK_VERSION;
 extern volatile bool cart_ready;
+extern bool cart_gated;  // the module on the card is the one with the gate (and the agent with the hook)
 
 void logf(const char *fmt, ...);
 

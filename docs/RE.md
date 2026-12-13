@@ -595,6 +595,63 @@ Pad USB-OTG aberto (sem 5 V na porta), pelo mesmo motivo do cabo: VBUS → D7 �
   RTS): só voltou tirando o cabo.
 - A linha de partida do log passou a dizer o motivo do reset e o tamanho da PSRAM.
 
+### Madrugada e manhã de 13/12/2026: o portão, a escrita no lugar e o aviso na tela
+
+- **[O] Daytona USA achado travado** (~02:43): o contador de chamadas do agente parado, nenhuma cópia em curso
+  (`BUSY 0`), o drive emulado em STANDBY (`cdc.h` `STAT_STANDBY`, que só o comando Seek com posição 0 põe) e nenhum
+  comando do Saturn em 40 s de observação. Travou entre 02:39:33 e 02:43:16, depois de a placa reiniciar (OTA),
+  reidentificar o jogo e ler o cartão (cópia dos saves, varredura das 35 pastas). **Causa não estabelecida.** Não é
+  a cópia do agente (BUSY 0). Daí a regra nova: com jogo rodando a placa não toca no cartão.
+- **[O, fonte] Causa do "Erro ao inicializar o jogo! 65531":** o FatFs do firmware original (`ffconf.h`:
+  `FF_USE_LFN 1`, `FF_FS_TINY 1`, `FF_FS_REENTRANT 0`) tem **um buffer de nome longo e uma janela de setor para todos**.
+  O leitor de CD (`disk_task`, prioridade 24) usa `fs_lock`; a tarefa de comandos do Saturn (`sirq_task`, prioridade
+  31: listas do menu, `load_disc`, `parse_cue`) **não usa**. Uma busca de arquivo do módulo (thread em 16) no meio
+  de uma busca dela troca o nome procurado: ela abre outro arquivo ou nenhum. O `-5` é o `parse_cue` lendo o que
+  não era o .cue. A trava por chamada que o módulo já tinha não protege contra quem não trava.
+- **Cura, no módulo (`fw-link/src/link.c`, `gate()`):** cada chamada de arquivo só roda com a `sirq_task` dormindo
+  no semáforo dela e com a interrupção que a acorda (EXTI1, linha do FPGA) segura no NVIC; comando do Saturn que
+  chega no meio fica pendente e é atendido quando a chamada acaba. Depois a trava original. Endereços do v0.9:
+  `sem_wait_irq` em `0x2000ce88` (tirado do `EXTI1_IRQHandler` em `0x806`); semáforo do RTX5 com a primeira thread
+  em espera em +8 e as fichas em +12. **[O] lido no SAROO vivo:** objeto `F6 … e86a0020 0000 0100`, thread em
+  espera `F1 63`, prioridade 31. Sem resposta em 3 s o comando devolve `err 98`. `info` ganhou a linha `gate`.
+- **`fwrite <desl> <tam> <caminho>`:** escreve dentro do arquivo como ele está (cria se faltar, nunca trunca). O
+  firmware original abre `SS_SAVE.BIN` e `SS_MEMS.BIN` no boot e nunca fecha (`saturn_utils.c`): recriar o arquivo
+  (`fput`) o deixaria escrevendo em clusters que já não são do arquivo. Então saves só por `fwrite` e **dentro do
+  tamanho atual**: um slot novo além do fim o `ss_fp` dele não enxerga (o `f_lseek` estica o tamanho que ele
+  conhece e o `f_read` seguinte lê 0 bytes). Jogo sem slot: abrir uma vez pelo SAROO, que cria.
+  Formato conferido no fonte: bloco 0 de 64 KB com "Saroo Save File" e a entrada i em `i*16` (id do jogo), slot i
+  em `i*0x10000`.
+- **O FatFs original não tem `f_mkdir` nem `f_rename` ligados** (só o que o firmware usa). O módulo não cria pasta
+  nem renomeia.
+- **Agente com gancho:** `HOOK_ON` (+48) e `HOOK` (+52) no bloco de controle; com `HOOK_ON` ≠ 0 o agente chama
+  `HOOK` a cada entrada (pode usar r0–r3). O endereço vai primeiro e a palavra 0/1 depois: as duas metades de 16
+  bits que o barramento leva só diferem numa, então nunca se lê meio endereço. Auto-teste: 46 conferências.
+- **[O] Instalado:** módulo `Dec 13 2026 03:00:02` (22.392 bytes, sha256 `eadecca8d97c6cbd…`) testado pela RAM
+  (`wrboot` + `chain` pela ponte Wi-Fi, cartão intacto), depois gravado em `/SAROO/mculink.bin`, relido, e o SAROO
+  reiniciado a partir dele (10:07). Antigo guardado em
+  `~/Documents/Backups/saroo-sd-2026-12-12/installed/mculink-2026-12-12-2247.bin`. Com ele: `ls`, `fget`
+  (`saroocfg.txt` igual ao backup), `fput` de 10.000 bytes, `fwrite` de 3.000 no meio (tamanho mantido, CRC certo),
+  `frm`; a placa copiou os saves e varreu as 35 pastas no menu; `gate: waited 0, refused 0` (Saturn parado: o caso
+  "comando chegando no meio" nunca aconteceu de verdade).
+- **Watchdog do `saroo.py wdt` não vale 32 s:** `IWDG_PR` não aceita o 6 (relido 0 com `SR` 0), fica em 512 ms.
+  Pela ponte isso reiniciou o SAROO duas vezes no meio de um `load` (`RCC_RSR = 0x04fe0000`, bit do IWDG1).
+  Sem dano (volta do cartão; o reset limpa o watchdog). Não usar até entender.
+- **Ponte da placa:** parava 200 ms para ouvir depois de cada pedaço enviado; um `load` de 20 KB levava 5 s, a
+  ferramenta desistia aos 3 e o monitor ficava esperando o resto, surdo (cada consulta da placa virava dado).
+  Agora não para enquanto há mais chegando: 20 KB em 0,5 s.
+- **Aviso na tela (`ss-agent/popup.S`, `firmware/src/popup.cpp`):** um pintor na SDRAM livre (`0x02F10000`) que o
+  gancho do agente chama; escreve uma caixa de 224×20 em duas cores direto no frame buffer do VDP1
+  (`0x25C80000`, palavras `0x8000`/`0xFFFF`) uma vez por quadro, logo depois de o VDP1 terminar a lista do jogo
+  (`EDSR.CEF`), só no modo de 16 bits simples (`MODR` TVM 0). A placa desenha duas linhas de texto (fonte 5×7),
+  grava pintor + bitmap com o gancho desligado e liga por 5 s: a cada conquista e em `POST /popup`.
+  Auto-teste no qemu: 22 conferências, falha em cada uma de 4 quebras. **[O]** pela ponte: pintor na SDRAM igual
+  ao montado, bitmap legível, `HOOK_ON` 1 e de volta a 0 depois de 5 s. **Nunca visto numa TV**: precisa de um
+  jogo rodando. Custo estimado, não medido: ~2 ms por quadro enquanto a caixa está na tela.
+- **Rede:** depois de cada reinício a placa fica de 2 a 4 min sem responder ao Mac e volta sozinha, em outro nó da
+  malha (`9C:9D:7E:46:DA:7E` canal 1 em vez de `64:64:4A:86:17:F6`); o log dela não mostra queda. É a malha
+  aprendendo o cliente, não o firmware.
+- **Não aconteceu de madrugada:** o limite de uso da conta parou tudo das ~03:10 às 10:05.
+
 ### Saves: o `SS_SAVE.BIN`, o `.BUP` e como a página mexe neles (13/12/2026)
 
 Conferido no fonte do SAROO (`Firm_MCU/Saturn/saturn_utils.c`: `open_savefile`, `load_savefile`, `flush_savefile`;

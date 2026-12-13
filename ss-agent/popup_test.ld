@@ -1,0 +1,8 @@
+ENTRY(_start)
+PHDRS { popup PT_LOAD FLAGS(7); test PT_LOAD FLAGS(7); fb PT_LOAD FLAGS(6); regs PT_LOAD FLAGS(6); }
+SECTIONS {
+  .popup 0x02f10000 : { popup_t.o(.text) } :popup
+  .test 0x03000000 : { *(.test) *(.data) } :test
+  .fb 0x25c80000 : { . = 0x10000; } :fb
+  .regs 0x25d00000 : { . = 0x20; } :regs
+}

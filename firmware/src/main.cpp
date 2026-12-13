@@ -29,6 +29,7 @@
 #include "games_list.h"
 #include "mqtt.h"
 #include "netlink.h"
+#include "popup.h"
 #include "ra.h"
 #include "saves.h"
 #include "ui.h"
@@ -301,17 +302,17 @@ static void usb_client_task(void *) {
 // Running = the agent's count of calls moves (a game's interrupts call it some 400 times a second; the menu never
 // does, even after a game: ss-agent CALLS).
 static volatile int8_t playing = -1;  // -1 not known yet, 0 menu, 1 game
-static bool gated;
+bool cart_gated;
 
-bool cart_files_ok() { return cart_ready && gated && playing == 0; }
+bool cart_files_ok() { return cart_ready && cart_gated && playing == 0; }
 
 static void attach_task(void *) {
     uint8_t addr;
     while (!cart_ready) {
         if (xQueueReceive(new_devs, &addr, portMAX_DELAY)) attach(addr);
     }
-    gated = cart_info.indexOf("gate  :") >= 0;
-    if (!gated) logf("cart: the module on the card is an older one, files are left alone (install the new mculink.bin)");
+    cart_gated = cart_info.indexOf("gate  :") >= 0;
+    if (!cart_gated) logf("cart: the module on the card is an older one, files are left alone (install the new mculink.bin)");
     uint32_t calls = 0;
     for (int seen = 0;; delay(2000)) {
         uint8_t raw[4];
@@ -324,7 +325,7 @@ static void attach_task(void *) {
         if (!seen++) continue;  // the first reading is only something to compare with
         int8_t before = playing;
         playing = moved;
-        if (!moved && before != 0 && gated) {  // the menu: when we arrive and after every game
+        if (!moved && before != 0 && cart_gated) {  // the menu: when we arrive and after every game
             copy_saves();
             games_scan();
         }
@@ -471,6 +472,11 @@ static void page_netlink() {
     done();
 }
 
+static void page_popup() {  // the box over the game, to try it without waiting for an achievement
+    popup_show("SAROO LINK", web.arg("text").length() ? web.arg("text") : String("pop-up test"));
+    done();
+}
+
 static void page_saves() {
     copy_saves();
     done();
@@ -549,6 +555,7 @@ void setup() {
     web.on("/mqtt", HTTP_POST, page_mqtt);
     web.on("/netlink", HTTP_POST, page_netlink);
     web.on("/saves", HTTP_POST, page_saves);
+    web.on("/popup", HTTP_POST, page_popup);
     web.serveStatic("/saves/", LittleFS, "/saves/");
     saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
     web.begin();
@@ -557,6 +564,7 @@ void setup() {
     xTaskCreate(netlink_task, "netlink", 8192, nullptr, 3, nullptr);
     ra_begin();
     games_begin();
+    popup_begin();
     char id[7];
     snprintf(id, sizeof id, "%06llx", ESP.getEfuseMac() >> 24);
     mqtt_begin(id);
