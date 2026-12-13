@@ -75,6 +75,30 @@ label{display:block;color:var(--soft);font-size:19px;margin:10px 0 2px}
 input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-field) 4 fill/calc(4*var(--u));background:none;color:var(--paper);font:400 22px/1.2 var(--tx);outline:0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+/* files: the card, the SAROO's setup, the look of its menu (the script's "files" part) */
+select,textarea{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-field) 4 fill/calc(4*var(--u));border-radius:0;background:none;color:var(--paper);font:400 22px/1.2 var(--tx);outline:0}
+select{appearance:none;-webkit-appearance:none;padding-right:30px;text-overflow:ellipsis}
+select option{background:var(--k5);color:var(--paper)}
+.pick{position:relative}
+.pick:after{content:"";position:absolute;right:20px;top:50%;margin-top:-3px;border:7px solid transparent;border-top-color:var(--soft);border-bottom:0;pointer-events:none}
+textarea{display:block;min-height:260px;resize:vertical;white-space:pre;overflow:auto;font-size:18px;line-height:1.15}
+textarea.few{min-height:84px}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:24px;height:24px;padding:0;border:var(--u) solid var(--k0);border-image:none;background:var(--ink);cursor:pointer}
+input[type=checkbox]:checked{background:var(--a);box-shadow:inset 0 0 0 var(--u) var(--ink)}
+input[type=range]{padding:0;border:0;border-image:none;accent-color:var(--b)}
+label.btn{margin:0}
+.check{display:flex;align-items:center;gap:10px;margin:10px 0 0;color:var(--paper);font-size:21px;line-height:1.1}
+.off{opacity:.5;pointer-events:none}
+.bad{color:var(--bad)}
+.list a.n{cursor:pointer}
+.list .dir{color:var(--gold)}
+.more{appearance:none;-webkit-appearance:none;flex:none;padding:0 7px;border:0;background:var(--ink);color:var(--paper);font:400 18px/1.3 var(--px);cursor:pointer}
+.more.x{color:var(--bad)}
+summary{margin-top:12px;color:var(--soft);cursor:pointer}
+canvas{display:block;width:100%;background:var(--ink)}
+dialog{width:min(560px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;background:none;color:var(--paper)}
+dialog::backdrop{background:rgba(5,5,8,.8)}
+/* files: end */
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);padding:4px 14px;background:var(--b);color:var(--ink);font:400 22px/1.2 var(--px);box-shadow:var(--u) var(--u) 0 var(--ink)}
 @media(max-width:480px){.who b{font-size:34px}.mark{width:48px;height:48px}.two{grid-template-columns:1fr}}
 </style>
@@ -102,6 +126,8 @@ input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;borde
       <h2><i style="background-image:var(--px-disc)"></i><span data-t="games">Games on the card</span></h2>
       <ul class="list" id="games"></ul>
       <p class="note" id="games-note"></p>
+      <div class="acts" id="game-add" hidden><label class="btn"><i></i><span data-t="game-add">Add a game</span><input type="file" id="game-files" multiple hidden></label></div>
+      <p class="note" id="game-add-note"></p>
     </section>
 
     <section class="panel">
@@ -138,6 +164,111 @@ input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;borde
       </form>
       <p class="note" data-t="netlink-note">The modem of the Saturn's NetLink, with the internet as its telephone line. In the game, any number calls the other player above; a number like *192,168,1,60*1337 (commas for dots) calls that address. Emulators with NetLink (Yabause, Kronos) can be the other side.</p>
     </section>
+
+    <!-- files: the card, the SAROO's setup, the look of its menu -->
+    <section class="panel wide" id="card">
+      <h2><i style="background-image:var(--px-cart)"></i><span data-t="card">Card</span></h2>
+      <div class="tv"><div class="sub" id="card-dir">/SAROO</div></div>
+      <ul class="list" id="card-list"></ul>
+      <p class="note" id="card-note"></p>
+      <div class="acts" id="card-acts">
+        <button class="btn" id="card-up" type="button"><i class="b"></i><span data-t="up">Up</span></button>
+        <label class="btn"><i></i><span data-t="send-files">Send files</span><input type="file" id="card-files" multiple hidden></label>
+        <button class="btn" id="card-new" type="button" hidden><i class="c"></i><span data-t="new-folder">New folder</span></button>
+      </div>
+      <p class="note" data-t="card-about"></p>
+    </section>
+
+    <section class="panel wide" id="cfg">
+      <h2><i style="background-image:var(--px-system)"></i><span data-t="cfg">SAROO setup</span></h2>
+      <p id="cfg-from"></p>
+      <div id="cfg-form">
+        <div class="two">
+          <div><label data-t="cfg-lang" for="cfg-lang_id"></label><div class="pick"><select id="cfg-lang_id"></select></div></div>
+          <div><label data-t="cfg-sort" for="cfg-sort_mode"></label><div class="pick"><select id="cfg-sort_mode"></select></div></div>
+        </div>
+        <label class="check"><input type="checkbox" id="cfg-auto_update"><span data-t="cfg-update"></span></label>
+        <label data-t="cfg-cats" for="cfg-category"></label>
+        <textarea class="few" id="cfg-category" spellcheck="false"></textarea>
+        <details>
+          <summary data-t="cfg-more"></summary>
+          <div class="two">
+            <div><label for="cfg-sector_delay">sector_delay (µs)</label><input id="cfg-sector_delay" inputmode="numeric"></div>
+            <div><label for="cfg-play_delay">play_delay (µs)</label><input id="cfg-play_delay" inputmode="numeric"></div>
+            <div><label for="cfg-pend_delay">pend_delay (µs)</label><input id="cfg-pend_delay" inputmode="numeric"></div>
+            <div><label for="cfg-log_mask">log_mask (hex)</label><input id="cfg-log_mask" autocapitalize="off" placeholder="11c"></div>
+          </div>
+          <label class="check"><input type="checkbox" data-bit="1"><span data-t="cfg-debug-1"></span></label>
+          <label class="check"><input type="checkbox" data-bit="4"><span data-t="cfg-debug-4"></span></label>
+          <label class="check"><input type="checkbox" data-bit="8"><span data-t="cfg-debug-8"></span></label>
+          <label class="check"><input type="checkbox" data-bit="2147483648"><span data-t="cfg-debug-test"></span></label>
+          <p class="note" data-t="cfg-more-note"></p>
+        </details>
+      </div>
+      <textarea id="cfg-text" spellcheck="false" autocapitalize="off" hidden></textarea>
+      <p class="note bad" id="cfg-warn"></p>
+      <div class="acts" id="cfg-acts">
+        <button class="btn" id="cfg-save" type="button"><i></i><span data-t="save">Save</span></button>
+        <button class="btn" id="cfg-as-text" type="button"><i class="c"></i><span id="cfg-as-text-label"></span></button>
+        <button class="btn" id="cfg-read" type="button"><i class="b"></i><span data-t="read-again">Read again</span></button>
+      </div>
+      <p class="note" data-t="cfg-about"></p>
+    </section>
+
+    <section class="panel" id="bg">
+      <h2><i style="background-image:var(--px-system)"></i><span data-t="bg">Menu background</span></h2>
+      <div class="tv"><canvas id="bg-view" width="320" height="240"></canvas></div>
+      <label data-t="bg-dim" for="bg-dim"></label><input type="range" id="bg-dim" min="0" max="80" value="0">
+      <p class="note" id="bg-note"></p>
+      <div class="acts">
+        <label class="btn"><i class="c"></i><span data-t="bg-pick">Choose a picture</span><input type="file" id="bg-file" accept="image/*" hidden></label>
+        <button class="btn" id="bg-send" type="button"><i></i><span data-t="use-it">Use it</span></button>
+        <button class="btn" id="bg-none" type="button"><i class="b"></i><span data-t="remove">Remove</span></button>
+      </div>
+      <p class="note" data-t="bg-about"></p>
+    </section>
+
+    <section class="panel" id="bgm">
+      <h2><i style="background-image:var(--px-disc)"></i><span data-t="bgm">Menu music</span></h2>
+      <p id="bgm-note"></p>
+      <div class="two">
+        <div><label data-t="bgm-from" for="bgm-from"></label><input id="bgm-from" inputmode="numeric" value="0"></div>
+        <div><label data-t="bgm-len" for="bgm-len"></label><input id="bgm-len" inputmode="numeric" value="60"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="bgm-loop" checked><span data-t="bgm-loop"></span></label>
+      <div class="acts">
+        <label class="btn"><i class="c"></i><span data-t="bgm-pick">Choose a song</span><input type="file" id="bgm-file" accept="audio/*" hidden></label>
+        <button class="btn" id="bgm-listen" type="button"><i class="c"></i><span data-t="listen">Listen</span></button>
+        <button class="btn" id="bgm-send" type="button"><i></i><span data-t="use-it">Use it</span></button>
+        <button class="btn" id="bgm-none" type="button"><i class="b"></i><span data-t="remove">Remove</span></button>
+      </div>
+      <p class="note" data-t="bgm-about"></p>
+    </section>
+
+    <dialog class="panel" id="sheet">
+      <h2><i style="background-image:var(--px-disc)"></i><span id="sheet-name"></span></h2>
+      <p id="sheet-id"></p>
+      <div id="sheet-form">
+        <div class="two">
+          <div><label for="g-sector_delay">sector_delay (µs)</label><input id="g-sector_delay" inputmode="numeric"></div>
+          <div><label for="g-play_delay">play_delay (µs)</label><input id="g-play_delay" inputmode="numeric"></div>
+          <div><label for="g-pend_delay">pend_delay (µs)</label><input id="g-pend_delay" inputmode="numeric"></div>
+          <div><label data-t="g-exmem" for="g-exmem"></label><div class="pick"><select id="g-exmem"><option value="">-</option><option value="1M">1 MB</option><option value="4M">4 MB</option></select></div></div>
+        </div>
+        <label data-t="g-disc" for="g-multi_disc"></label><input id="g-multi_disc" maxlength="15" autocapitalize="off">
+        <label data-t="g-patches" for="g-patches"></label>
+        <textarea class="few" id="g-patches" spellcheck="false" autocapitalize="off" placeholder="M_06012345=0063"></textarea>
+      </div>
+      <p class="note" id="sheet-note"></p>
+      <div class="acts">
+        <button class="btn" id="g-save" type="button"><i></i><span data-t="save">Save</span></button>
+        <button class="btn" id="g-files" type="button"><i class="c"></i><span data-t="files">Files</span></button>
+        <button class="btn" id="g-remove" type="button"><i class="b"></i><span data-t="remove">Remove</span></button>
+        <button class="btn" id="g-close" type="button"><span data-t="close">Close</span></button>
+      </div>
+      <p class="note" data-t="g-about"></p>
+    </dialog>
+    <!-- files: end -->
 
     <section class="panel wide">
       <h2><i style="background-image:var(--px-net)"></i><span data-t="network">Network</span></h2>
@@ -215,6 +346,7 @@ function status(s) {
   const log = $("log"), bottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
   log.textContent = s.log;
   if (bottom) log.scrollTop = log.scrollHeight;
+  card_state(s);
 }
 
 function list(g) {
@@ -232,12 +364,611 @@ function list(g) {
     v.className = "v";
     v.textContent = game.product || "";
     li.append(n, v);
+    game_row(li, game);
     ul.appendChild(li);
   }
   $("games-note").textContent = g.scanning ? t("scanning") : g.games.length ? t("known").replace("%s", known).replace("%s", g.games.length) : t("no-games");
 }
 
+// ---------------------------------------------------------------- files: the card, the SAROO's setup, its menu's look
+// (firmware/src/files.cpp answers; tools/dev_card.py stands in for it)
+
+/*<pure>*/
+// From here to the end of this part nothing touches the page: tools/ui_test.py runs it in node.
+
+// saroocfg.txt the way the SAROO's parse_config reads it (Firm_MCU/Saturn/saturn_utils.c): "[section]" and
+// "key=value" lines, both from the first column, [global] first, then a section per game, named by the 16
+// characters of the disc's product number and version. It stays a list of its lines, ends included, and only the
+// lines that change are written anew: comments and whatever the SAROO ignores go back byte for byte.
+const cfg_split = text => text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) || [];
+const bare = line => line.replace(/[\r\n]+$/, "");
+
+// [{name, at: the line of "[name]", end: the line after its last}]
+function cfg_sections(lines) {
+  const all = [];
+  lines.forEach((line, i) => {
+    if (line[0] != "[") return;
+    if (all.length) all[all.length - 1].end = i;
+    all.push({name: bare(line).slice(1, Math.max(1, bare(line).lastIndexOf("]"))), at: i, end: lines.length});
+  });
+  return all;
+}
+
+// gameid_match: the id up to the first blank, then the version; the two joined when together they are the 16.
+function gid_split(id) {
+  const blank = id.indexOf(" ");
+  if (blank < 0) return [id, null];
+  const product = id.slice(0, blank), version = id.slice(blank).trimStart().split(" ")[0];
+  return product.length + version.length == 16 ? [product + version, null] : [product, version];
+}
+const gid_match = (name, gid) => JSON.stringify(gid_split(name)) == JSON.stringify(gid_split(gid));
+
+// The section the SAROO uses: [global] (gid null; only if it is the first, or the SAROO reads nothing at all),
+// or the first that matches the game.
+function cfg_section(lines, gid) {
+  const all = cfg_sections(lines);
+  if (!all.length || all[0].name != "global") return null;
+  return gid == null ? all[0] : all.slice(1).find(section => gid_match(section.name, gid)) || null;
+}
+
+// A key's value: after the "=", or between quotes for multi_disc and category. The last line wins, as there.
+function cfg_get(lines, section, key) {
+  let value = null;
+  for (let i = section ? section.at + 1 : 0; section && i < section.end; i++) {
+    const rest = lines[i].startsWith(key) ? bare(lines[i]).slice(key.length) : null;
+    const found = rest == null ? null : key == "multi_disc" || key == "category" ? /"([^"]*)"/.exec(rest) : /=\s*(\S*)/.exec(rest);
+    if (found) value = found[1];
+  }
+  return value;
+}
+
+// The section's lines that start with prefix (exmem_, M_, category: the ones there can be several of).
+const cfg_all = (lines, section, prefix) => section ? lines.slice(section.at + 1, section.end).filter(line => line.startsWith(prefix)).map(bare) : [];
+
+// The lines, with the section's lines that start with prefix replaced by these (none: taken out). They go where
+// the first of the old ones was, or after the section's last line that sets something (the comments and blank
+// lines at its end are the next section's heading).
+function cfg_put(lines, section, prefix, fresh) {
+  const eol = (/\r\n|\r|\n/.exec(lines.join("")) || ["\n"])[0], out = [];
+  let tail = section.end, at = -1;
+  while (tail > section.at + 1 && /^\s*(#.*)?$/.test(bare(lines[tail - 1]))) tail--;
+  lines.forEach((line, i) => {
+    const old = i > section.at && i < section.end && line.startsWith(prefix);
+    if (at < 0 && (old || i == tail)) at = out.length;
+    if (!old) out.push(line);
+  });
+  if (at < 0) at = out.length;
+  if (at && fresh.length && !/[\r\n]$/.test(out[at - 1])) out[at - 1] += eol;
+  out.splice(at, 0, ...fresh.map(line => line + eol));
+  return out;
+}
+
+// The lines, with key saying value in the section ("": taken out). Untouched when it says so already, a key
+// that is not there counting as its default.
+function cfg_set(lines, section, key, value, usual) {
+  const has = cfg_get(lines, section, key);
+  if ((has == null ? usual : has) == value) return lines;
+  return cfg_put(lines, section, key, value === "" ? [] : [key == "multi_disc" ? key + '="' + value + '"' : key + " = " + value]);
+}
+
+// The lines, with a new section at the end, a comment above it (the SAROO's own file names each game like that).
+function cfg_add(lines, name, comment) {
+  const text = lines.join(""), eol = (/\r\n|\r|\n/.exec(text) || ["\n"])[0];
+  return cfg_split(text + (/[\r\n]$/.test(text) || !text ? "" : eol) + eol + "# " + comment + eol + "[" + name + "]" + eol);
+}
+
+// What would make the SAROO ignore the file, or not start: keys of the page's texts.
+function cfg_warnings(text) {
+  const lines = cfg_split(text), all = cfg_sections(lines), global = cfg_section(lines, null), found = [];
+  const debug = parseInt(cfg_get(lines, global, "debug") || "0", 16);
+  if (new TextEncoder().encode(text).length > 30000) found.push("cfg-long");
+  if (!global) found.push("cfg-no-global");
+  if (lines.some(line => line[0] == "[" && !line.includes("]"))) found.push("cfg-open");
+  if (debug & 0x40000000) found.push("cfg-memtest");
+  if ((debug & 3) == 3) found.push("cfg-shell");
+  if (cfg_all(lines, global, "category").length > 12) found.push("cfg-many");
+  return found;
+}
+
+// The file's bytes as text and back. UTF-8 when they are that; otherwise one character per byte, so that what
+// this page does not understand still goes back as it came.
+function text_of(bytes) {
+  try { return [new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(bytes), true]; }
+  catch (e) { return [Array.from(bytes, b => String.fromCharCode(b)).join(""), false]; }
+}
+const bytes_of = (text, utf8) => utf8 ? new TextEncoder().encode(text) : Uint8Array.from(text, c => c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63);
+
+// The menu's languages by lang_id: lang_list of Firm_Saturn/language.c at v0.9. Another number shows Chinese.
+const MENU_LANGS = ["中文", "English", "Português (BR)", "日本語", "Français", "Русский", "繁體中文", "Deutsch", "Español", "Italiano", "Polski", "Svenska", "Ελληνικά", "Română"];
+
+// What the Link refuses to write or delete (firmware/src/card_path.h: card_path_protected).
+const KEPT = ["", "/iso", "/mcuapp.bin", "/mcuapp.orig.bin", "/mculink.bin", "/ssfirm.bin", "/ss_save.bin", "/ss_mems.bin", "/update"];
+const kept = path => KEPT.includes(path.slice(6).toLowerCase()) || path.slice(6).toLowerCase().startsWith("/update/");
+
+const size_text = n => n < 1000 ? n + " B" : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + " KB" : n < 1e9 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + " MB" : (n / 1e9).toFixed(2) + " GB";
+const time_text = s => s < 90 ? Math.ceil(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+
+// The menu's background is /SAROO/mainmenu_bg.gif, read whole into the SAROO's memory and decoded by its own
+// small decoder (Firm_MCU/Saturn/tinygif.c) onto a 320x240, 256-colour layer. That decoder never draws colour 0
+// (it takes it for the transparent one when the file names none), so a picture gets the 255 others.
+
+// Up to count colours for these RGBA pixels, by median cut on a 5-bit grid. {palette: 256 RGB, index: a colour
+// number per pixel, from first up}.
+function quantize(rgba, count, first) {
+  const bins = new Map(), palette = new Uint8Array(768), where = new Uint8Array(32768), index = new Uint8Array(rgba.length / 4);
+  const key = i => (rgba[i] >> 3) << 10 | (rgba[i + 1] >> 3) << 5 | rgba[i + 2] >> 3;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const bin = bins.get(key(i)) || bins.set(key(i), [0, 0, 0, 0, key(i)]).get(key(i));  // pixels, their sums of R, G, B
+    bin[0]++, bin[1] += rgba[i], bin[2] += rgba[i + 1], bin[3] += rgba[i + 2];
+  }
+  const boxes = [[...bins.values()]];
+  while (boxes.length < count) {
+    let best = null, most = 0, channel = 0;  // the box with the widest spread of a channel, bigger boxes first
+    for (const box of boxes) for (let c = 1; box.length > 1 && c <= 3; c++) {
+      let low = 255, high = 0, pixels = 0;
+      for (const bin of box) low = Math.min(low, bin[c] / bin[0]), high = Math.max(high, bin[c] / bin[0]), pixels += bin[0];
+      if ((high - low) * Math.sqrt(pixels) > most) most = (high - low) * Math.sqrt(pixels), best = box, channel = c;
+    }
+    if (!best) break;
+    best.sort((a, b) => a[channel] / a[0] - b[channel] / b[0]);
+    let half = best.reduce((sum, bin) => sum + bin[0], 0) / 2, cut = 0;
+    while (cut < best.length - 1 && half > 0) half -= best[cut++][0];
+    boxes.splice(boxes.indexOf(best), 1, best.slice(0, cut), best.slice(cut));
+  }
+  boxes.forEach((box, n) => {
+    const pixels = box.reduce((sum, bin) => sum + bin[0], 0);
+    for (let c = 0; c < 3; c++) palette[(first + n) * 3 + c] = Math.round(box.reduce((sum, bin) => sum + bin[c + 1], 0) / pixels);
+    for (const bin of box) where[bin[4]] = first + n;
+  });
+  for (let i = 0; i < index.length; i++) index[i] = where[key(i * 4)];
+  return {palette, index};
+}
+
+// A GIF of one picture: 256 colours, LZW with 8-bit pixels. The table is cleared the moment it is full: tinygif
+// has no check there and would write past its 4096 entries.
+function gif_encode(width, height, palette, index) {
+  const out = [71, 73, 70, 56, 57, 97, width & 255, width >> 8, height & 255, height >> 8, 0xf7, 0, 0, ...palette,
+               0x2c, 0, 0, 0, 0, width & 255, width >> 8, height & 255, height >> 8, 0, 8], data = [];
+  let bits = 0, held = 0, length = 9, top = 257, table = new Map();  // top: the decoder's next entry
+  const emit = code => {
+    for (held |= code << bits, bits += length; bits >= 8; bits -= 8, held >>>= 8) data.push(held & 255);
+  };
+  emit(256);
+  let run = index[0];
+  for (let i = 1; i <= index.length; i++) {
+    const next = table.get(run << 8 | index[i]);
+    if (i < index.length && next) { run = next; continue; }
+    emit(run);
+    if (++top == 1 << length && length < 12) length++;
+    if (top < 4096) table.set(run << 8 | index[i], top);
+    else emit(256), table = new Map(), length = 9, top = 257;
+    run = index[i];
+  }
+  emit(257);
+  if (bits) data.push(held & 255);
+  for (let at = 0; at < data.length; at += 255) out.push(Math.min(255, data.length - at), ...data.slice(at, at + 255));
+  return Uint8Array.from([...out, 0, 0x3b]);
+}
+
+// The menu's music is /SAROO/bgsound.pcm (played once) or bgsound_r.pcm (repeated), handed to the Saturn as a CD
+// audio track (load_pcm in Firm_MCU/Saturn/cdimg.c): 44100 Hz, 16 bits signed little-endian, left then right, in
+// whole sectors of 2352 bytes. left and right: samples from -1 to 1.
+function pcm_encode(left, right) {
+  const out = new DataView(new ArrayBuffer(Math.ceil(left.length * 4 / 2352) * 2352));
+  const sample = x => Math.max(-32768, Math.min(32767, Math.round(x * 32767)));
+  for (let i = 0; i < left.length; i++) out.setInt16(i * 4, sample(left[i]), true), out.setInt16(i * 4 + 2, sample(right[i]), true);
+  return new Uint8Array(out.buffer);
+}
+
+// The same samples as a .wav, for the browser to play before they go to the card.
+function wav_header(bytes) {
+  const head = new DataView(new ArrayBuffer(44));
+  [[0, 0x46464952], [4, 36 + bytes], [8, 0x45564157], [12, 0x20746d66], [16, 16], [20, 0x20001], [24, 44100], [28, 176400], [32, 0x100004], [36, 0x61746164], [40, bytes]]
+    .forEach(([at, value]) => head.setUint32(at, value, true));
+  return new Uint8Array(head.buffer);
+}
+/*</pure>*/
+
+// ponytail: a guess, for saying how long something will take before it starts; nobody has measured the real
+// cable yet. Once a transfer runs, what is shown is what it is doing.
+const RATE = 200e3;
+const card = {ok: false, dir: "/SAROO", entries: [], mkdir: false, sending: null, lang: ""};
+const cfg = {lines: [], utf8: true, from: "", text: false, note: ""};
+
+// A request to the Link; what it refuses comes back as the error's text.
+async function ask(url, options) {
+  const answer = await fetch(url, options);
+  if (!answer.ok) throw Object.assign(new Error(await answer.text()), {status: answer.status});
+  return answer;
+}
+const why = error => error.status == 409 ? t("card-wait") : error.status ? error.message : t("lost");
+const on_card = path => "/card" + path.split("/").map(encodeURIComponent).join("/");
+const listing = async dir => (await ask("/api/ls?dir=" + encodeURIComponent(dir))).json();
+
+function tool(text, action, kind) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "more " + (kind || "");
+  b.textContent = text;
+  b.onclick = action;
+  return b;
+}
+
+// ---- the card's folders
+
+async function card_open(dir) {
+  try {
+    const l = await listing(dir);
+    Object.assign(card, {dir: l.dir, entries: l.entries, mkdir: l.mkdir});
+    localStorage.card = JSON.stringify({dir: card.dir, entries: card.entries});
+  } catch (e) { toast(why(e)); }
+  card_show();
+}
+
+function card_show() {
+  const ul = $("card-list");
+  $("card-dir").textContent = card.dir;
+  ul.textContent = "";
+  // What a Mac leaves on a card (._name, .DS_Store) is not shown; it goes away with its folder.
+  for (const e of card.entries.filter(e => e.name[0] != ".").sort((a, b) => b.dir - a.dir || a.name.localeCompare(b.name))) {
+    const path = card.dir + "/" + e.name, li = document.createElement("li"), n = document.createElement("a"), v = document.createElement("span");
+    n.className = "n" + (e.dir ? " dir" : "");
+    n.textContent = e.name + (e.dir ? "/" : "");
+    if (e.dir) n.onclick = () => card_open(path);
+    else n.href = on_card(path), n.download = e.name;
+    v.className = "v";
+    v.textContent = e.dir ? "" : size_text(e.size);
+    li.append(n, v);
+    if (!kept(path)) li.append(tool("x", () => card_remove(path, e), "x"));
+    ul.appendChild(li);
+  }
+  $("card-new").hidden = $("game-add").hidden = !card.mkdir;
+  $("game-add-note").textContent = t(card.mkdir ? "game-add-note" : "game-add-how");
+  card_notes();
+}
+
+// What changes with the card being reachable or not: said, and what cannot work is not offered.
+function card_notes() {
+  const idle = card.ok && !card.sending;
+  $("card-note").textContent = card.ok ? t("card-count").replace("%s", card.entries.filter(e => e.name[0] != ".").length) : t("card-wait");
+  for (const id of ["card-list", "card-acts"]) $(id).classList.toggle("off", !idle);
+  $("card-up").classList.toggle("off", card.dir.toUpperCase() == "/SAROO");
+  for (const id of ["bg-send", "bg-none", "bgm-send", "bgm-none", "g-remove", "game-add"]) $(id).classList.toggle("off", !idle);
+  const fresh = idle && (cfg.from == "card" || cfg.from == "new");  // only a file read from the card just now is changed
+  for (const id of ["cfg-form", "cfg-save", "g-save", "sheet-form"]) $(id).classList.toggle("off", !fresh);
+  $("cfg-text").readOnly = !fresh;
+  $("cfg-from").textContent = t("cfg-from-" + (cfg.from || "none"));
+}
+
+// A folder goes file by file, then itself: the SAROO only deletes folders that are empty.
+async function card_rm(path, dir) {
+  if (dir) for (const e of (await listing(path)).entries) await card_rm(path + "/" + e.name, e.dir);
+  await ask(on_card(path), {method: "DELETE"});
+}
+
+async function card_remove(path, e) {
+  if (!confirm(t(e.dir ? "rm-folder" : "rm-file").replace("%s", e.name))) return;
+  try {
+    await card_rm(path, e.dir);
+    toast(t("removed"));
+  } catch (error) { toast(why(error)); }
+  card_open(card.dir);
+}
+
+// One file to the card. The Link does nothing else meanwhile (its poll waits), and says how it is going on the
+// strip at the bottom; a tap on the strip stops it.
+function card_send(path, blob, name) {
+  return new Promise((done, failed) => {
+    const x = card.sending = new XMLHttpRequest(), start = Date.now(), strip = $("toast");
+    x.open("PUT", on_card(path));
+    x.upload.onprogress = e => {
+      const rate = e.loaded / Math.max(.5, (Date.now() - start) / 1000), part = 100 * e.loaded / e.total;
+      toast(t("sending").replace("%s", name).replace("%s", size_text(e.loaded)).replace("%s", size_text(e.total)).replace("%s", size_text(rate)).replace("%s", time_text((e.total - e.loaded) / rate)));
+      clearTimeout(toast.t);
+      strip.style.background = "linear-gradient(90deg,var(--a) " + part + "%,var(--b) " + part + "%)";
+    };
+    x.onload = () => x.status == 200 ? done() : failed(Object.assign(new Error(x.responseText), {status: x.status}));
+    x.onerror = () => failed(new Error(t("send-failed")));
+    x.onabort = () => failed(new Error(t("stopped")));
+    x.send(blob);
+    card_notes();
+  }).finally(() => {
+    card.sending = null;
+    $("toast").style.background = "";
+    $("toast").hidden = true;
+    card_notes();
+  });
+}
+$("toast").onclick = () => card.sending && card.sending.abort();
+addEventListener("beforeunload", event => card.sending && event.preventDefault());
+
+// The same with the asking before and the telling after. True when the file is on the card.
+async function card_put(path, blob, name) {
+  if (!card.ok) return toast(t("card-wait")), false;
+  if (blob.size > 20e6 && !confirm(t("slow").replace("%s", name).replace("%s", size_text(blob.size)).replace("%s", time_text(blob.size / RATE)))) return false;
+  try {
+    await card_send(path, blob, name);
+    return true;
+  } catch (e) {
+    toast(why(e));
+    return false;
+  }
+}
+
+async function card_upload(files, dir) {
+  const there = (await listing(dir).catch(() => ({entries: []}))).entries.map(e => e.name.toLowerCase());
+  for (const f of files) {
+    if (there.includes(f.name.toLowerCase()) && !confirm(t("replace").replace("%s", f.name))) continue;
+    if (!await card_put(dir + "/" + f.name, f, f.name)) break;
+  }
+  await card_open(dir);
+}
+
+async function card_mkdir(dir) {
+  try {
+    await ask("/api/mkdir?path=" + encodeURIComponent(dir), {method: "POST"});
+    return true;
+  } catch (e) { return toast(why(e)), false; }
+}
+
+$("card-up").onclick = () => card_open(card.dir.slice(0, card.dir.lastIndexOf("/")));
+$("card-files").onchange = event => {
+  card_upload([...event.target.files], card.dir);
+  event.target.value = "";
+};
+$("card-new").onclick = async () => {
+  const name = (prompt(t("new-folder")) || "").trim();
+  if (name && await card_mkdir(card.dir + "/" + name)) card_open(card.dir);
+};
+
+// ---- the games: a row's "..." opens the game's sheet, with its part of saroocfg.txt
+
+let sheet_game = null;
+const DELAYS = ["sector_delay", "play_delay", "pend_delay"];
+const rescan = () => ask("/api/rescan", {method: "POST"}).then(() => games = null, () => 0);
+const digits = id => /^\d+$/.test($(id).value.trim()) ? $(id).value.trim() : "";  // a field that holds a number, or ""
+
+function game_row(li, game) { li.append(tool("...", () => game_open(game))); }
+
+function game_open(game) {
+  const section = game.gid ? cfg_section(cfg.lines, game.gid) : null;
+  sheet_game = game;
+  $("sheet-name").textContent = game.name;
+  $("sheet-id").textContent = game.gid || t("g-no-id");
+  $("sheet-form").hidden = $("g-save").hidden = !game.gid;
+  for (const key of DELAYS) $("g-" + key).value = cfg_get(cfg.lines, section, key) || "";
+  $("g-exmem").value = (/^exmem_([14]M)/.exec(cfg_all(cfg.lines, section, "exmem_").pop()) || ["", ""])[1];
+  $("g-multi_disc").value = cfg_get(cfg.lines, section, "multi_disc") || "";
+  $("g-patches").value = cfg_all(cfg.lines, section, "M_").join("\n");
+  $("sheet-note").textContent = card.ok ? "" : t("card-wait");
+  $("sheet").showModal();
+}
+
+// The sheet's fields into the game's section, made when there is none and something to say. null, with the
+// reason on the sheet, when a line of the patches is not one.
+function game_lines(lines, game) {
+  const patches = $("g-patches").value.split("\n").map(line => line.trim()).filter(Boolean);
+  const wrong = patches.find(line => !/^M_[0-9a-f]{1,8} *= *([0-9a-f]{2}|[0-9a-f]{4}|[0-9a-f]{8})$/i.test(line));
+  if (wrong) return $("sheet-note").textContent = t("g-bad-patch").replace("%s", wrong), null;
+  const fields = DELAYS.map(key => [key, digits("g-" + key)]).concat([["multi_disc", $("g-multi_disc").value.replace(/"/g, "")]]);
+  const several = [["exmem_", $("g-exmem").value ? ["exmem_" + $("g-exmem").value] : []], ["M_", patches]];
+  if (!cfg_section(lines, game.gid) && (fields.some(([, value]) => value) || several.some(([, fresh]) => fresh.length))) lines = cfg_add(lines, game.gid.trimEnd(), game.name);
+  if (!cfg_section(lines, game.gid)) return lines;
+  for (const [key, value] of fields) lines = cfg_set(lines, cfg_section(lines, game.gid), key, value, "");
+  for (const [prefix, fresh] of several)
+    if (cfg_all(lines, cfg_section(lines, game.gid), prefix).join("\n") != fresh.join("\n")) lines = cfg_put(lines, cfg_section(lines, game.gid), prefix, fresh);
+  return lines;
+}
+
+$("g-save").onclick = async () => {
+  const lines = game_lines(cfg_pending(), sheet_game);
+  if (lines && await cfg_save(lines)) $("sheet").close();
+};
+$("g-close").onclick = () => $("sheet").close();
+$("g-files").onclick = () => {
+  $("sheet").close();
+  card_open("/SAROO/ISO/" + sheet_game.name);
+  $("card").scrollIntoView();
+};
+$("g-remove").onclick = async () => {
+  if (!confirm(t("rm-game").replace("%s", sheet_game.name))) return;
+  try {
+    await card_rm("/SAROO/ISO/" + sheet_game.name, true);
+    toast(t("removed"));
+    $("sheet").close();
+  } catch (e) { $("sheet-note").textContent = why(e); }
+  rescan();
+  card_open(card.dir.startsWith("/SAROO/ISO/" + sheet_game.name) ? "/SAROO/ISO" : card.dir);
+};
+
+// A new game: its folder, then its files into it. Only offered when the SAROO can make folders.
+$("game-files").onchange = async event => {
+  const files = [...event.target.files], first = files.find(f => /\.cue$/i.test(f.name)) || files[0];
+  event.target.value = "";
+  const name = first && (prompt(t("game-folder"), first.name.replace(/\.[^.]*$/, "")) || "").trim(), dir = "/SAROO/ISO/" + name;
+  if (!name) return;
+  const there = (await listing("/SAROO/ISO").catch(() => ({entries: []}))).entries.some(e => e.name.toLowerCase() == name.toLowerCase());
+  if (!there && !await card_mkdir(dir)) return;
+  $("card").scrollIntoView();
+  await card_upload(files, dir);
+  rescan();
+};
+
+// ---- saroocfg.txt
+
+const categories = lines => cfg_all(lines, cfg_section(lines, null), "category").map(line => (/"([^"]*)"/.exec(line) || ["", ""])[1]);
+
+async function cfg_read() {
+  try {
+    const answer = await ask("/api/config"), [text, utf8] = text_of(new Uint8Array(await answer.arrayBuffer()));
+    Object.assign(cfg, {lines: cfg_split(text), utf8, from: answer.headers.get("X-From") || "card", note: ""});
+  } catch (e) {
+    if (e.status == 404) Object.assign(cfg, {lines: cfg_split("[global]\n"), utf8: true, from: "new", note: ""});
+    else cfg.note = why(e);
+  }
+  cfg_show();
+}
+
+function cfg_show() {
+  const lines = cfg.lines, global = cfg_section(lines, null), value = (key, base) => parseInt(cfg_get(lines, global, key) || "0", base || 10) || 0;
+  const pick = (id, names, chosen) => {  // a number the list does not have stays, as itself
+    $(id).textContent = "";
+    names.forEach((name, n) => $(id).add(new Option(name, n)));
+    if (chosen >= names.length) $(id).add(new Option(chosen + " ?", chosen));
+    $(id).value = chosen;
+  };
+  pick("cfg-lang_id", MENU_LANGS, value("lang_id"));
+  pick("cfg-sort_mode", ["sort-0", "sort-1", "sort-2"].map(t), value("sort_mode"));
+  $("cfg-auto_update").checked = !!value("auto_update");
+  $("cfg-category").value = categories(lines).join("\n");
+  for (const key of DELAYS.concat("log_mask")) $("cfg-" + key).value = cfg_get(lines, global, key) || "";
+  document.querySelectorAll("#cfg [data-bit]").forEach(box => box.checked = !!(value("debug", 16) & box.dataset.bit));
+  $("cfg-text").value = lines.join("");
+  $("cfg-form").hidden = cfg.text || !global;
+  $("cfg-text").hidden = !$("cfg-form").hidden;
+  $("cfg-as-text-label").textContent = t(cfg.text ? "as-form" : "as-text");
+  $("cfg-warn").textContent = [cfg.note, cfg.utf8 ? "" : t("cfg-bytes")].concat(cfg_warnings(lines.join("")).map(t)).filter(Boolean).join(" ");
+  card_notes();
+}
+
+// The file with what is on the screen put in: the text as typed, or the form's fields where they differ from
+// what the file says.
+function cfg_pending() {
+  if (!$("cfg-text").hidden) return cfg_split($("cfg-text").value);
+  let lines = cfg.lines;
+  const global = () => cfg_section(lines, null), number = (key, base) => parseInt(cfg_get(lines, global(), key) || "0", base) || 0;
+  const set = (key, value, usual) => lines = cfg_set(lines, global(), key, value, usual);
+  if (number("lang_id", 10) != $("cfg-lang_id").value) set("lang_id", $("cfg-lang_id").value, "0");
+  if (number("sort_mode", 10) != $("cfg-sort_mode").value) set("sort_mode", $("cfg-sort_mode").value, "0");
+  if (!!number("auto_update", 10) != $("cfg-auto_update").checked) set("auto_update", $("cfg-auto_update").checked ? "1" : "0", "0");
+  let debug = number("debug", 16);
+  document.querySelectorAll("#cfg [data-bit]").forEach(box => debug = box.checked ? debug | box.dataset.bit : debug & ~box.dataset.bit);
+  if (debug >>> 0 != number("debug", 16) >>> 0) set("debug", (debug >>> 0).toString(16).padStart(8, "0"), "");
+  for (const key of DELAYS) set(key, digits("cfg-" + key), "");
+  set("log_mask", /^[0-9a-f]+$/i.test($("cfg-log_mask").value.trim()) ? $("cfg-log_mask").value.trim() : "", "");
+  const names = $("cfg-category").value.split("\n").map(name => name.trim().replace(/"/g, "").slice(0, 31)).filter(Boolean);
+  if (names.join("\n") != categories(lines).join("\n")) lines = cfg_put(lines, global(), "category", names.map(name => 'category="' + name + '"'));
+  return lines;
+}
+
+// To the card. The Link keeps the file from before, reads the new one back, and says so when it could not.
+async function cfg_save(lines) {
+  const text = lines.join(""), found = cfg_warnings(text);
+  if (found.includes("cfg-long")) return toast(t("cfg-long")), false;
+  if (found.length && !confirm(found.map(t).join("\n") + "\n\n" + t("save-anyway"))) return false;
+  try {
+    await ask("/api/config" + (cfg.from == "new" ? "?new=1" : ""), {method: "PUT", headers: {"Content-Type": "application/octet-stream"}, body: bytes_of(text, cfg.utf8)});
+    Object.assign(cfg, {lines, from: "card", note: ""});
+    toast(t("cfg-saved"));
+  } catch (e) {
+    cfg.note = why(e);
+    cfg_show();
+    return false;
+  }
+  cfg_show();
+  return true;
+}
+
+$("cfg-save").onclick = () => cfg_save(cfg_pending());
+$("cfg-read").onclick = cfg_read;
+$("cfg-as-text").onclick = () => {
+  cfg.lines = cfg_pending();
+  cfg.text = !cfg.text;
+  cfg_show();
+};
+
+// ---- the menu's background
+
+const bg = {picture: null, gif: null};
+
+// The picture as the Saturn will show it (cut to fill 320x240, darkened, 255 colours), and the file for it.
+function bg_draw() {
+  if (!bg.picture) return;
+  const c = $("bg-view").getContext("2d", {willReadFrequently: true}), p = bg.picture, k = Math.max(320 / p.width, 240 / p.height);
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, 320, 240);
+  c.drawImage(p, (320 - p.width * k) / 2, (240 - p.height * k) / 2, p.width * k, p.height * k);
+  c.fillStyle = "rgba(0,0,0," + $("bg-dim").value / 100 + ")";
+  c.fillRect(0, 0, 320, 240);
+  const shot = c.getImageData(0, 0, 320, 240), q = quantize(shot.data, 255, 1);
+  q.index.forEach((colour, i) => shot.data.set(q.palette.subarray(colour * 3, colour * 3 + 3), i * 4));
+  c.putImageData(shot, 0, 0);
+  bg.gif = gif_encode(320, 240, q.palette, q.index);
+  $("bg-note").textContent = t("bg-ready").replace("%s", size_text(bg.gif.length));
+}
+
+$("bg-file").onchange = async event => {
+  try {
+    bg.picture = await createImageBitmap(event.target.files[0]);
+    bg_draw();
+  } catch (e) { toast(t("bg-bad")); }
+};
+$("bg-dim").onchange = bg_draw;
+$("bg-send").onclick = async () => {
+  if (!bg.gif) return toast(t("bg-first"));
+  if (await card_put("/SAROO/mainmenu_bg.gif", new Blob([bg.gif]), "mainmenu_bg.gif")) toast(t("next-menu"));
+};
+$("bg-none").onclick = () => confirm(t("bg-remove")) && ask(on_card("/SAROO/mainmenu_bg.gif"), {method: "DELETE"}).then(() => toast(t("removed")), e => toast(why(e)));
+
+// ---- the menu's music
+
+const bgm = {song: null, pcm: null, player: null};
+
+// The part of the song that was asked for, as the SAROO wants it.
+function bgm_cut() {
+  const s = bgm.song;
+  if (!s) return;
+  const first = Math.round(Math.min(s.duration, Math.max(0, +$("bgm-from").value || 0)) * 44100);
+  const last = Math.min(s.length, first + Math.round((+$("bgm-len").value > 0 ? +$("bgm-len").value : s.duration) * 44100));
+  bgm.pcm = pcm_encode(s.getChannelData(0).subarray(first, last), s.getChannelData(s.numberOfChannels > 1 ? 1 : 0).subarray(first, last));
+  $("bgm-note").textContent = t("bgm-ready").replace("%s", time_text((last - first) / 44100)).replace("%s", size_text(bgm.pcm.length)).replace("%s", time_text(bgm.pcm.length / RATE));
+}
+
+$("bgm-file").onchange = async event => {
+  try {
+    // Decoded straight to the CD's 44100 Hz: an audio context decodes to its own rate.
+    bgm.song = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await event.target.files[0].arrayBuffer());
+    bgm_cut();
+  } catch (e) { toast(t("bgm-bad")); }
+};
+$("bgm-from").onchange = $("bgm-len").onchange = bgm_cut;
+$("bgm-listen").onclick = () => {
+  if (bgm.player) return bgm.player.pause(), bgm.player = null;
+  if (!bgm.pcm) return toast(t("bgm-first"));
+  bgm.player = new Audio(URL.createObjectURL(new Blob([wav_header(bgm.pcm.length), bgm.pcm], {type: "audio/wav"})));
+  bgm.player.onended = () => bgm.player = null;
+  bgm.player.play();
+};
+// The SAROO looks for bgsound.pcm first: the other of the two names has to go, or it would be the one played.
+const bgm_names = () => $("bgm-loop").checked ? ["bgsound_r.pcm", "bgsound.pcm"] : ["bgsound.pcm", "bgsound_r.pcm"];
+$("bgm-send").onclick = async () => {
+  const [name, other] = bgm_names();
+  if (!bgm.pcm) return toast(t("bgm-first"));
+  if (!await card_put("/SAROO/" + name, new Blob([bgm.pcm]), name)) return;
+  await ask(on_card("/SAROO/" + other), {method: "DELETE"}).catch(() => 0);
+  toast(t("next-menu"));
+};
+$("bgm-none").onclick = async () => {
+  if (!confirm(t("bgm-remove"))) return;
+  for (const name of bgm_names()) await ask(on_card("/SAROO/" + name), {method: "DELETE"}).catch(() => 0);
+  toast(t("removed"));
+};
+
+// ---- with every status: is the card reachable? The first time it is, read it; until then, what was seen last.
+function card_state(s) {
+  const first = !card.lang, was = card.ok;
+  card.ok = !!s.files;
+  if (first) Object.assign(card, JSON.parse(localStorage.card || "{}"));
+  if (first || (card.ok && !was)) cfg_read();
+  if (card.ok && !was) card_open(card.dir);
+  else if (card.lang != lang) card_show(), cfg_show();
+  else card_notes();
+  card.lang = lang;
+}
+// ---------------------------------------------------------------- files: end
+
 async function poll() {
+  if (card.sending) return setTimeout(poll, 3000);  // the Link answers nothing else while a file is on its way
   try {
     status(await (await fetch("/api/status")).json());
     if (!games || games.scanning || !games.games.length) list(await (await fetch("/api/games")).json());
