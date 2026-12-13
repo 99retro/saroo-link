@@ -12,9 +12,9 @@
 	.equ GAME41, 40
 	.equ DEFERRED, 56
 
-	.macro irq			! an interrupt the BIOS dispatches: its frame, then ssfirm's RUN_CHEAT (fake, below)
+	.macro irq sr=0			! an interrupt the BIOS dispatches: its frame, then ssfirm's RUN_CHEAT (fake, below)
 	mov.l	9f, r0
-	mov	#0, r1
+	mov	#\sr, r1
 	mov.l	r1, @-r15	! SR
 	mov.l	r0, @-r15	! PC: right after this macro
 	add	#-28, r15	! the dispatcher's saves
@@ -221,6 +221,12 @@ _start:
 	irq
 	expect	52, ctl+56, 6
 	put	ctl+56, 0
+	put	ctl+REQ, 9		! work asked, but the interrupt stopped another handler (IMASK 7): not here
+	irq	0x70
+	expect	53, ctl+DONE, 4
+	expect	54, ctl+56, 0
+	irq				! the next one, over main code, does it
+	expect	55, ctl+DONE, 9
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11

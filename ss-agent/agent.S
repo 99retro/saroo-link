@@ -182,6 +182,9 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	bf	9f			! ponytail: any other caller gets no work done (none seen)
 	mov	#28, r2			! ours 16, the trampoline's r0, pr, r1
 3:	add	r15, r2
+	mov.l	@(4, r2), r0		! the interrupted SR: only main code (IMASK 0). An interrupt stopped inside
+	tst	#0xf0, r0		! another one (RUN_CHEAT lets them nest) gave frames whose PC was already ours
+	bf	9f			! (deferrals lost, 1 in 150 on the console): wait for the next interrupt
 	mov	#DEFERS, r0		! diagnosis: deferrals, and the frame around the PC swapped (12 longs from PC-28)
 	mov.l	@(r0, r1), r3
 	add	#1, r3
