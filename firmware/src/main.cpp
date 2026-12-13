@@ -476,7 +476,8 @@ static void page_netlink() {
 }
 
 static void page_popup() {  // the box over the game, to try it without waiting for an achievement
-    popup_show("SAROO LINK", web.arg("text").length() ? web.arg("text") : String("pop-up test"));
+    popup_show(web.arg("headline").length() ? web.arg("headline") : String("SAROO LINK"),
+               web.arg("text").length() ? web.arg("text") : String("pop-up test"), web.arg("description"), web.arg("image"));
     done();
 }
 

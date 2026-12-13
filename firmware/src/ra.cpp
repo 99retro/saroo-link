@@ -179,7 +179,10 @@ static void on_event(const rc_client_event_t *event, rc_client_t *) {
             pub.unlocks++;
             xSemaphoreGive(state_lock);
             logf("ra: UNLOCKED %s: %s", event->achievement->title, event->achievement->description);
-            popup_show(String("RETROACHIEVEMENTS  +") + event->achievement->points, event->achievement->title);
+            popup_show(String("CONQUISTA DESBLOQUEADA  +") + event->achievement->points, event->achievement->title,
+                       event->achievement->description,
+                       event->achievement->badge_url ? String(event->achievement->badge_url)
+                                                     : String("https://media.retroachievements.org/Badge/") + event->achievement->badge_name + ".png");
             break;
         case RC_CLIENT_EVENT_GAME_COMPLETED:
             logf("ra: game completed");

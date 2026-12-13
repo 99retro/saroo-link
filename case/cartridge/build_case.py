@@ -172,6 +172,7 @@ def extrude(name, polys, z0, z1):     # polygons with holes -> one prism each
 blue = extrude("blue", MK["blue"], T - INLAY, T)
 white = extrude("white", MK["white"], T - INLAY, T)
 cut(front, extrude("pocket", MK["pocket"], T - INLAY, T + 1))
+plain = back.copy(); plain.data = back.data.copy(); col.objects.link(plain); plain.name = "back_plain"   # for the site: no third-party mark
 cut(back, extrude("panel", MK["panel"], -1, PANEL_D))
 rim_sz, name_sz, (sw, sh) = MK["size"]["rim"], MK["size"]["name"], MK["size"]["sega"]
 def size(o): return [max(v.co[i] for v in o.data.vertices) - min(v.co[i] for v in o.data.vertices) for i in range(2)]
@@ -239,5 +240,6 @@ def export(name, objs):
     print("export", name, bb(tmp)); bpy.data.objects.remove(tmp, do_unlink=True)
 export("back.stl", [(back, False, 0)])
 export("front.stl", [(front, True, 0)])
+export("back_plain.stl", [(plain, False, 0)])
 export("front_blue.stl", [(blue, True, 0)])
 export("front_white.stl", [(white, True, 0)])

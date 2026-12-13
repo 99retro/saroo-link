@@ -124,7 +124,7 @@
  "build_more": "Os detalhes, e como compilar cada peça a partir do código, estão no <a href=\"https://github.com/99retro/saroo-link#readme\">README do repositório</a>.",
  "case_h": "Um case para imprimir",
  "case1": "A placa e o cartucho",
- "case_s": "Uma caixa para a placa ESP32-S3 com a marca do SAROO Link, e uma casca para o cartucho SAROO que deixa o micro-USB livre na lateral, para o cabo ficar ligado com o cartucho no console.",
+ "case_s": "Uma caixa para a placa ESP32-S3 com a marca do SAROO Link, e uma casca para o cartucho SAROO, do tamanho de um cartucho Sega, que deixa o micro-USB livre na lateral, para o cabo ficar ligado com o cartucho no console. Na frente, SAROO em azul com contorno branco e SAROO LINK em branco, embutidos em três cores.",
  "help_h": "Quando não funciona",
  "h1": "A placa não acende nada",
  "h1v": "[o cabo]",
@@ -192,9 +192,11 @@
  "imports_n": "Um <code>.BUP</code> tirado do cartão de verdade entrou no lugar de outro jogo no <code>SS_SAVE.BIN</code> pela placa e foi lido de volta idêntico; depois o cartão voltou a ser como era. Nenhum jogo carregou um save importado ainda. O jogo precisa ter o seu lugar no arquivo antes: abra-o uma vez no console.",
  "case_n": "Desenhadas, ainda não impressas. A caixa da placa é a do SC64 Link, que foi impressa e encaixa; a casca é nova e algumas medidas são estimadas: confira no seu cartucho antes de imprimir.",
  "alt_case_board": "A caixa da placa, fechada, com o planeta com anel do SAROO Link na tampa.",
- "alt_case_shell": "A casca do cartucho de lado, com a abertura para o cabo micro-USB.",
+ "alt_case_shell": "A casca do cartucho com SAROO em azul e SAROO LINK em branco na frente, e o cabo micro-USB ligado na lateral.",
  "dl_base": "Caixa, base",
  "dl_lid": "Caixa, tampa",
  "dl_front": "Casca, frente",
+ "dl_blue": "Casca, letras azuis",
+ "dl_white": "Casca, contorno e nome brancos",
  "dl_back": "Casca, fundo"
 }
