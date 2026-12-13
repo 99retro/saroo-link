@@ -1,0 +1,179 @@
+// The Saturn driven from the Link (ss-agent/control.S at Saturn 0x02F20000):
+//   reset: in a game, the agent's hook runs control's reset in the game's interrupt (SMPC SYSRES, the reset
+//     button's own); in the SAROO's menu, the bit 31 of the virtual controller does the same.
+//   the menu's buttons: ssfirm v0.9 reads the pad through the literal at 0x0200301C; pointed at control's vpad,
+//     the menu also sees the bits we write. The Saturn caches the literal: it takes hold at the next reset.
+//   a game by name: its place in the SAROO's list (IMGINFO, written by the SAROO), then reset, A, the page and
+//     the row, A.
+// A game that froze with its interrupts off cannot be reached: only the console's own button brings it back.
+#include "saturn.h"
+#include "cart.h"
+#include "control_blob.h"
+
+static const uint32_t CONTROL_MCU = 0x61F20000, CONTROL_SS = 0x02F20000, VPAD = CONTROL_SS + 0x40, BUTTONS = CONTROL_MCU + 0x100, VCALLS = CONTROL_MCU + 0x104;
+static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
+static const uint32_t AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
+static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
+static const uint32_t PAD_START = 1 << 11, PAD_A = 1 << 10, PAD_DOWN = 1 << 13, PAD_RT = 1 << 7, RESET_BIT = 0x80000000;
+static const int ROWS = 12;  // the SAROO's list: 12 games a page
+
+struct Job {
+    char action[8], arg[64];
+};
+static QueueHandle_t jobs;
+
+static bool rd32(uint32_t address, uint32_t &v) {
+    uint8_t b[4];
+    if (!cart_take(3000)) return false;
+    bool ok = cart_read(address, b, 4);
+    cart_give();
+    v = be32(b);
+    return ok;
+}
+
+static bool wr32(uint32_t address, uint32_t v) {
+    uint8_t b[4];
+    put32(b, v);
+    if (!cart_take(3000)) return false;
+    bool ok = cart_write(address, b, 4);
+    cart_give();
+    return ok;
+}
+
+// Is this counter moving (the code that bumps it running)?
+static bool moving(uint32_t counter) {
+    uint32_t a, b;
+    if (!rd32(counter, a)) return false;
+    delay(300);
+    return rd32(counter, b) && a != b;
+}
+
+// control.S in place, and the menu's literal pointed at it (only over stock ssfirm v0.9's own value).
+static bool place() {
+    uint8_t have[sizeof control_blob];
+    if (!cart_take(3000)) return false;
+    bool ok = cart_read(CONTROL_MCU, have, sizeof have) && (!memcmp(have, control_blob, sizeof have) || cart_write(CONTROL_MCU, control_blob, sizeof control_blob));
+    cart_give();
+    uint32_t literal;
+    if (!ok || !rd32(PAD_LITERAL, literal)) return false;
+    if (literal == PAD_READ) {
+        ok = wr32(PAD_LITERAL, VPAD);
+        logf("saturn: menu's controller pointed at the Link (from the next reset)");
+    } else if (literal != VPAD) {
+        logf("saturn: menu's pad literal is %08lx, not ssfirm v0.9's: no buttons from the Link", (unsigned long)literal);
+    }
+    return ok;
+}
+
+static bool wait_for(uint32_t counter, uint32_t ms) {
+    for (uint32_t t = millis(); millis() - t < ms;)
+        if (moving(counter)) return true;
+    return false;
+}
+
+static bool reset() {
+    if (!place()) return false;
+    if (moving(VCALLS)) {
+        wr32(BUTTONS, RESET_BIT);
+    } else if (moving(AGENT_CALLS)) {
+        wr32(AGENT_HOOK, CONTROL_SS);  // ponytail: a pop-up shown right now would put its painter back; reset wins next time
+        wr32(AGENT_HOOK_ON, 1);
+    } else {
+        logf("saturn: frozen with its interrupts off (or off): only the console's reset button brings it back");
+        return false;
+    }
+    delay(1500);  // the BIOS logo, then the SAROO's menu
+    if (!wait_for(VCALLS, 15000)) {
+        logf("saturn: reset sent, the menu does not answer (not ssfirm v0.9, or a game started by itself?)");
+        return false;
+    }
+    logf("saturn: reset, in the SAROO's menu");
+    return true;
+}
+
+static bool press(uint32_t bits) {
+    bool ok = wr32(BUTTONS, bits);
+    delay(120);  // the menu takes a key held for ~3 frames
+    ok = wr32(BUTTONS, 0) && ok;
+    delay(180);
+    return ok;
+}
+
+// The game's place in the SAROO's list: an exact name first, else the first that contains name (case ignored).
+static int find(const String &name, String &found) {
+    uint8_t *info = (uint8_t *)ps_malloc(IMGINFO_BYTES);
+    if (!info) return -1;
+    bool ok = cart_take(3000);
+    if (ok) {
+        ok = cart_read(IMGINFO, info, IMGINFO_BYTES);
+        cart_give();
+    }
+    int count = ok ? (int)(info[0] | info[1] << 8 | info[2] << 16 | info[3] << 24) : 0;  // the SAROO writes it little-endian
+    String want = name;
+    want.toLowerCase();
+    int index = -1;
+    for (int i = 0; i < count && i < 1000 && 8 + 4 * i <= (int)IMGINFO_BYTES; i++) {
+        const uint8_t *p = info + 4 + 4 * i;
+        uint32_t at = p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24;
+        if (at >= IMGINFO_BYTES) break;
+        String game = String((const char *)info + at).substring(0, 128), low = game;
+        low.toLowerCase();
+        if (low == want || (index < 0 && low.indexOf(want) >= 0)) index = i, found = game;
+        if (low == want) break;
+    }
+    free(info);
+    return index;
+}
+
+static bool launch(const String &name) {
+    String game;
+    int index = find(name, game);
+    if (index < 0) {
+        logf("saturn: no game \"%s\" in the SAROO's list", name.c_str());
+        return false;
+    }
+    uint32_t launches = 0;
+    rd32(AGENT_LAUNCHES, launches);
+    if (!reset()) return false;
+    delay(1500);
+    press(PAD_A);  // the menu opens on "select game"
+    delay(1500);   // the list
+    for (int i = 0; i < index / ROWS; i++) press(PAD_RT);
+    for (int i = 0; i < index % ROWS; i++) press(PAD_DOWN);
+    press(PAD_A);
+    for (uint32_t t = millis(), now; millis() - t < 40000; delay(1000))
+        if (rd32(AGENT_LAUNCHES, now) && now != launches) {
+            logf("saturn: %s started", game.c_str());
+            return true;
+        }
+    logf("saturn: chose %s (row %d), the game did not start within 40 s", game.c_str(), index);
+    return false;
+}
+
+static void saturn_task(void *) {
+    for (Job job;;) {
+        xQueueReceive(jobs, &job, portMAX_DELAY);
+        if (!cart_ready) {
+            logf("saturn: no SAROO on the cable");
+        } else if (!strcmp(job.action, "reset")) {
+            reset();
+        } else if (!strcmp(job.action, "launch")) {
+            launch(job.arg);
+        } else if (!strcmp(job.action, "press")) {
+            place() && press(strtoul(job.arg, nullptr, 0) & 0xFFFF);
+        }
+    }
+}
+
+void saturn_begin() {
+    jobs = xQueueCreate(2, sizeof(Job));
+    xTaskCreate(saturn_task, "saturn", 6144, nullptr, 2, nullptr);
+}
+
+bool saturn_do(const String &action, const String &arg) {
+    if (action != "reset" && action != "launch" && action != "press") return false;
+    Job job = {};
+    strlcpy(job.action, action.c_str(), sizeof job.action);
+    strlcpy(job.arg, arg.c_str(), sizeof job.arg);
+    return xQueueSend(jobs, &job, 0) == pdTRUE;
+}

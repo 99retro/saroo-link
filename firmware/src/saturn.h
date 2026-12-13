@@ -1,0 +1,8 @@
+// The Saturn driven from the Link, with nobody at the console: reset, the SAROO menu's buttons, a game by name.
+#pragma once
+#include <Arduino.h>
+
+void saturn_begin();
+// From any task; done in the background, what happened goes to the log. action: "reset", "launch" (arg: part of
+// the game's name as the SAROO's list shows it), "press" (arg: the menu's button bits, e.g. 0x0400 for A).
+bool saturn_do(const String &action, const String &arg);

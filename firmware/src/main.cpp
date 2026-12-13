@@ -33,6 +33,7 @@
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
 #include "popup.h"
+#include "saturn.h"
 #include "ra.h"
 #include "saves.h"
 #include "ui.h"
@@ -481,6 +482,14 @@ static void page_popup() {  // the box over the game, to try it without waiting 
     done();
 }
 
+static void page_saturn() {  // POST action=reset | launch&name=Daytona | press&buttons=0x0400
+    if (!saturn_do(web.arg("action"), web.arg("action") == "press" ? web.arg("buttons") : web.arg("name"))) {
+        web.send(400, "text/plain", "action: reset, launch (name) or press (buttons)");
+        return;
+    }
+    done();
+}
+
 static void page_saves() {
     copy_saves();
     done();
@@ -569,6 +578,7 @@ void setup() {
     web.on("/netlink", HTTP_POST, page_netlink);
     web.on("/saves", HTTP_POST, page_saves);
     web.on("/popup", HTTP_POST, page_popup);
+    web.on("/saturn", HTTP_POST, page_saturn);
     web.serveStatic("/saves/", LittleFS, "/saves/");
     saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
     files_begin(web);
@@ -579,6 +589,7 @@ void setup() {
     ra_begin();
     games_begin();
     popup_begin();
+    saturn_begin();
     char id[7];
     snprintf(id, sizeof id, "%06llx", ESP.getEfuseMac() >> 24);
     mqtt_begin(id);

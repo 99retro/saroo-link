@@ -15,6 +15,10 @@
 ! SDRAM ~4.6 us. So every write here is 32 bits (two pixels) and the cartridge is read as little as possible:
 ! 362 longs and 4800 writes a frame, about 3 ms. A copy loop of 2240 cartridge longs plus as many writes ran
 ! past a whole frame inside the interrupt and froze the game: keep the reads few.
+! It paints only from a level-15 interrupt (VBlank-in), never from VBlank-out (14): there VBlank-in came in
+! under the paint, so the game's VBlank-in handler ran before its own VBlank-out handler of that frame had
+! started (the agent runs the hook before the game's handler), the measured paint took the game's handler too
+! (165 lines), and Daytona froze after 4 paints (13/12/2026).
 ! ponytail: only the plain 16-bit frame buffer (TVM 0) and normal resolution; other modes get neither box nor
 ! window. The window controls cannot be read back (VDP2 registers are write-only), so closing writes 0: a game
 ! that set its own windows once and never again loses them; one that rewrites them every frame does not.
@@ -82,6 +86,17 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov	#2, r0		! RBG0; the sprite layer (high byte) untouched
 	mov.w	r0, @(20, r3)
 
+	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr traps
+	mov.l	.sr, r0
+	mov.l	@r0, r0
+	.else
+	stc	sr, r0
+	.endif
+	shlr2	r0
+	shlr2	r0
+	and	#15, r0
+	cmp/eq	#15, r0		! VBlank-in only (level 15): see the top
+	bf	9f
 	mov.l	@(8, r1), r0	! painting already, below this interrupt
 	tst	r0, r0
 	bf	9f
@@ -107,6 +122,10 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 .closing:	.long closing + THROUGH
 .wex:		.word (X + W - 1) * 2
 .wctl:		.word 0x0202
+	.ifdef FAKE_SR
+	.balign 4
+.sr:		.long fake_sr
+	.endif
 
 paint:
 	mov.l	r4, @-r15
@@ -121,6 +140,11 @@ paint:
 	mov.l	r13, @-r15
 	mov.l	r14, @-r15
 	sts.l	pr, @-r15
+	mov.l	.stats, r2	! stats: the line the paint starts on
+	mov.l	.vdp2, r3
+	mov.w	@(2, r3), r0	! reading EXTEN latches the counters
+	mov.w	@(10, r3), r0	! VCNT: two per line
+	mov.l	r0, @r2
 	add	#-32, r15	! the badge's palette, copied where reading it costs nothing
 	mov.l	.dat, r10	! data: +0 navy, gold
 	mov	r10, r2
@@ -243,6 +267,14 @@ next:	mov.w	.skip, r0
 0:
 
 	add	#32, r15
+	mov.l	.stats, r2	! the line it ends on, and one more paint done
+	mov.l	.vdp2, r3
+	mov.w	@(2, r3), r0
+	mov.w	@(10, r3), r0
+	mov.l	r0, @(4, r2)
+	mov.l	@(8, r2), r0
+	add	#1, r0
+	mov.l	r0, @(8, r2)
 	lds.l	@r15+, pr
 	mov.l	@r15+, r14
 	mov.l	@r15+, r13
@@ -274,9 +306,13 @@ fill:				! r7 longs of r0 at r5
 .closing2:	.long closing + THROUGH
 .txt:		.word 0x264	! +0x268, from r10 = +4
 .skip:		.word (512 - W) * 2
+	.balign 4
+.stats:		.long stats + THROUGH
+.vdp2:		.long 0x25f80000
 
 
 	.org 0x300
 closing:	.long 0, 0	! set by the Link before it turns the hook off
 state:		.long 0, 0	! painting now; this frame painted
-data:		.space 0x598	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
+data:		.space 0x598
+stats:		.long 0, 0, 0	! VCNT at the start and the end of the last paint, paints done (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit

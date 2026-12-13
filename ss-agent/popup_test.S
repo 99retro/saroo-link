@@ -119,6 +119,14 @@ _start:
 	call	popup				! same frame: painted once already
 	expect	36, BASE, 0x12345678
 
+	put	fake_sr, 0xe0			! VBlank-out's level: window yes, paint no
+	put	0x25d00010, 0
+	call	popup
+	put	0x25d00010, 0x00020000
+	call	popup
+	expect	42, BASE, 0x12345678
+	put	fake_sr, 0xf0
+
 	put	closing, 1
 	put	0x25d00010, 0			! a new frame
 	call	popup
@@ -143,4 +151,6 @@ _start:
 
 	.section .data
 	.balign 4
+	.global fake_sr
+fake_sr:	.long 0xf0			! SR with IMASK 15, as in VBlank-in
 saw:	.space 44
