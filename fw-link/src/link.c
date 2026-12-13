@@ -150,18 +150,24 @@ static void agent_tick(void) {
 // in time; the request is then withdrawn, so the list may be rewritten (after a few ms: a copy may be in flight).
 static void cmd_snap(uint32_t len, uint32_t ms) {
   char b[24];
+  // A request's number is never used twice. The agent copies after the game's interrupt (deferred), so a copy
+  // for a request withdrawn below can still be on its way seconds later; with done + 1 as the number, the next
+  // request had the same one, and that late copy, of a list since rewritten, passed for its answer (13/12/2026:
+  // an achievement of Daytona USA unlocked by itself, its two bytes read from the wrong places).
+  static uint32_t id;
   uint32_t done = be32(SS(A_DONE)), t = mon_ms(), total = 0;
+  if (++id == done) ++id;
   // The copy runs inside the game's interrupt at about 3 us per byte (console, 12/12/2026): 32 KB at once froze
   // Daytona USA. A list that asks for more than 4 KB is refused here, whoever wrote it.
   for (uint32_t i = 0; i < 0x1000 && be32(SS(A_LIST) + i + 4); i += 8) total += be32(SS(A_LIST) + i + 4);
   if (total > 0x1000) return mon_puts("err: list over 4 KB\r\n");
-  put32(SS(A_REQ), done + 1);
+  put32(SS(A_REQ), id);
   // Waits a tick between looks. A tight loop of reads here (as before 13/12/2026) kept the SDRAM busy for up to a
   // video field ten times a second while the agent copied into it from inside the game's interrupt, which
   // stretches that interrupt: the suspect for Daytona USA freezing after minutes with RetroAchievements on.
   // ponytail: the answer comes up to one 10 ms tick late; fine at the Link's ten snapshots a second.
-  while (be32(SS(A_DONE)) != done + 1 && mon_ms() - t < ms) s_osDelay(1);
-  if (be32(SS(A_DONE)) != done + 1) put32(SS(A_REQ), be32(SS(A_DONE))), len = 0;
+  while (be32(SS(A_DONE)) != id && mon_ms() - t < ms) s_osDelay(1);
+  if (be32(SS(A_DONE)) != id) put32(SS(A_REQ), be32(SS(A_DONE))), len = 0;
   snprintf(b, sizeof b, "DUMP %lu\n", len);
   mon_puts(b);
   mon_write((const char *)SS(A_SNAP), len);
