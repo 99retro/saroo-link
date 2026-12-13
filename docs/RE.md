@@ -650,6 +650,22 @@ Pad USB-OTG aberto (sem 5 V na porta), pelo mesmo motivo do cabo: VBUS → D7 �
 - **Rede:** depois de cada reinício a placa fica de 2 a 4 min sem responder ao Mac e volta sozinha, em outro nó da
   malha (`9C:9D:7E:46:DA:7E` canal 1 em vez de `64:64:4A:86:17:F6`); o log dela não mostra queda. É a malha
   aprendendo o cliente, não o firmware.
+- **Pista para o Daytona travado:** o `saroocfg.txt` do próprio autor traz `[MK-81200  V1.000] sector_delay=500`
+  com o comentário "Fixes advanced and export routes booting to system": o Daytona USA volta para a BIOS quando o
+  ritmo do CD sai do esperado. Drive em STANDBY e Saturn mudo é o retrato de "voltou para a BIOS". Leitura do
+  cartão pela placa no meio do jogo atrasa o CD: combina, não está provado.
+- **[O] Tudo junto na placa (10:26, firmware com saves, Drive, arquivos, config e aviso), SAROO no menu/parado:**
+  `/api/saves` lista o arquivo real (Metal Slug, Dracula X, Daytona…); `/api/ls`, `/api/config` e
+  `GET /card/SAROO/saroocfg.txt` (igual ao backup); `PUT`/`GET`/`DELETE /card/SAROO/linktest.tmp` de 5.000 bytes
+  (volta igual, some depois); `DELETE` de `SS_SAVE.BIN` e `mculink.bin` recusado (403). Save: exportei o do
+  Daytona (.BUP, 2.527 bytes), importei na área de outro jogo (slot 4): o arquivo do cartão mudou só nesse slot
+  (1.364 bytes), o save aparece na lista e sai igual; apaguei e devolvi o slot com `fwrite`: `SS_SAVE.BIN` do
+  cartão **idêntico byte a byte** ao de antes (cópia em `~/Documents/Backups/saroo-sd-2026-12-12/
+  SS_SAVE-2026-12-13-antes-do-teste.BIN`). Drive: `do=connect` devolve um código do Google pelo relay; o resto
+  (entrar, enviar, listar, restaurar) depende de ele digitar o código e **não foi visto**.
+  **Não conferido:** nenhum save importado foi lido por um jogo; fundo do menu e música nunca vistos/ouvidos no
+  Saturn; edição do `saroocfg.txt` pela página (só a leitura); nada disso com o menu do SAROO ativo de verdade
+  (o Saturn estava parado, o portão nunca precisou esperar).
 - **Não aconteceu de madrugada:** o limite de uso da conta parou tudo das ~03:10 às 10:05.
 
 ### Saves: o `SS_SAVE.BIN`, o `.BUP` e como a página mexe neles (13/12/2026)
