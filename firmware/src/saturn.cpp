@@ -14,7 +14,10 @@ static const uint32_t CONTROL_MCU = 0x61F20000, CONTROL_SS = 0x02F20000, VPAD = 
 static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
 static const uint32_t AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
 static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
-static const uint32_t PAD_START = 1 << 11, PAD_A = 1 << 10, PAD_DOWN = 1 << 13, PAD_RT = 1 << 7, RESET_BIT = 0x80000000;
+// ssfirm v0.9's menus in the SDRAM (MENU_DESC: num +0, current +4, handle +0x4CC). The SH-2's cache writes
+// through, so what the menu writes is there to read: every step is checked, nothing is pressed blind.
+static const uint32_t MAIN_MENU = 0x61016968, SEL_MENU = 0x61016E40, SEL_PAGE = 0x61011768, HANDLE = 0x4CC, SEL_HANDLE = 0x02001C04;
+static const uint32_t PAD_A = 1 << 10, PAD_UP = 1 << 12, PAD_DOWN = 1 << 13, PAD_RT = 1 << 7, RESET_BIT = 0x80000000;
 static const int ROWS = 12;  // the SAROO's list: 12 games a page
 
 struct Job {
@@ -125,6 +128,14 @@ static int find(const String &name, String &found) {
     return index;
 }
 
+// Wait until the word at address passes ok (true) or ms go by.
+static bool until(uint32_t address, bool (*ok)(uint32_t), uint32_t ms) {
+    uint32_t v;
+    for (uint32_t t = millis(); millis() - t < ms; delay(100))
+        if (rd32(address, v) && ok(v)) return true;
+    return false;
+}
+
 static bool launch(const String &name) {
     String game;
     int index = find(name, game);
@@ -132,14 +143,24 @@ static bool launch(const String &name) {
         logf("saturn: no game \"%s\" in the SAROO's list", name.c_str());
         return false;
     }
-    uint32_t launches = 0;
+    uint32_t launches = 0, page = 0, row = 0;
     rd32(AGENT_LAUNCHES, launches);
+    // Marks the menu wipes as it builds itself anew: then what is read below is this boot's, not the last one's.
+    wr32(MAIN_MENU, 0);
+    wr32(SEL_MENU + HANDLE, 0);
     if (!reset()) return false;
-    delay(1500);
-    press(PAD_A);  // the menu opens on "select game"
-    delay(1500);   // the list
-    for (int i = 0; i < index / ROWS; i++) press(PAD_RT);
-    for (int i = 0; i < index % ROWS; i++) press(PAD_DOWN);
+    if (!until(MAIN_MENU, [](uint32_t n) { return n > 0; }, 10000)) return logf("saturn: the SAROO's menu did not come up"), false;
+    delay(500);
+    for (int i = 0; i < 8 && rd32(MAIN_MENU + 4, row) && row; i++) press(PAD_UP);  // "select game" is the first line
+    press(PAD_A);
+    // The list is there once select_game() has set its handle and filled it: a DOWN before that turns the page.
+    if (!until(SEL_MENU + HANDLE, [](uint32_t h) { return h == SEL_HANDLE; }, 8000) || !until(SEL_MENU, [](uint32_t n) { return n > 0; }, 8000))
+        return logf("saturn: the game list did not open (categories on the card?)"), false;
+    delay(300);
+    for (int i = 0; i < 8 && rd32(SEL_PAGE, page) && page != (uint32_t)(index / ROWS); i++) press(PAD_RT);
+    for (int i = 0; i < 2 * ROWS && rd32(SEL_MENU + 4, row) && row != (uint32_t)(index % ROWS); i++) press(row < (uint32_t)(index % ROWS) ? PAD_DOWN : PAD_UP);
+    if (!rd32(SEL_PAGE, page) || !rd32(SEL_MENU + 4, row) || page * ROWS + row != (uint32_t)index)
+        return logf("saturn: could not reach %s in the list (page %lu row %lu)", game.c_str(), (unsigned long)page, (unsigned long)row), false;
     press(PAD_A);
     for (uint32_t t = millis(), now; millis() - t < 40000; delay(1000))
         if (rd32(AGENT_LAUNCHES, now) && now != launches) {

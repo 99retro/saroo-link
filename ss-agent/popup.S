@@ -15,12 +15,14 @@
 ! SDRAM ~4.6 us. So every write here is 32 bits (two pixels) and the cartridge is read as little as possible:
 ! 362 longs and 4800 writes a frame, about 3 ms. A copy loop of 2240 cartridge longs plus as many writes ran
 ! past a whole frame inside the interrupt and froze the game: keep the reads few.
-! The paint itself never runs inside the interrupt: Daytona froze after a few paints done there, whether from
-! VBlank-out or VBlank-in (13/12/2026), as it did with a long measuring loop. From the VBlank-in trampoline,
-! with main code interrupted (IMASK 0), the hook puts `deferred` in place of the interrupted PC on the stack;
-! the game's handler runs as always and its rte lands in `deferred`, which paints with every interrupt free to
-! come in, then goes back with its own rte to where the game was. The game lends a few ms of its main loop.
-! ponytail: only games whose VBlank-in goes through the agent's trampoline (SYS_SETUINT) get the box.
+! The paint itself never runs inside an interrupt. In Daytona USA the hook only ever runs in the SMPC interrupt
+! (the game points the VBlank vectors at its own handlers), which the BIOS dispatcher runs with higher levels
+! let in: VBlank-in came in under a long paint and waited for the SMPC that the paint held, with IMASK 15, and
+! the game froze for good (13/12/2026, stack read on the console). So, with main code interrupted (IMASK 0),
+! the hook puts `deferred` in place of the interrupted PC on the stack; the handlers run as always and the
+! last rte lands in `deferred`, which paints with every interrupt free to come in, then goes back with its own
+! rte to where the game was. The game lends a few ms of its main loop. Frames understood: the BIOS dispatcher
+! through ssfirm v0.9's RUN_CHEAT (agent's pr 0x020065C4; PC at +52), and the agent's VBlank-in trampoline.
 ! ponytail: only the plain 16-bit frame buffer (TVM 0) and normal resolution; other modes get neither box nor
 ! window. The window controls cannot be read back (VDP2 registers are write-only), so closing writes 0: a game
 ! that set its own windows once and never again loses them; one that rewrites them every frame does not.
@@ -88,10 +90,18 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov	#2, r0		! RBG0; the sprite layer (high byte) untouched
 	mov.w	r0, @(20, r3)
 
-	mov.l	@(16, r15), r0	! the agent's saved r0: GAME40 (36) from the VBlank-in trampoline only
+	mov.l	@r15, r0	! where the agent returns to: ssfirm's RUN_CHEAT, in the BIOS dispatcher
+	mov.l	.run_cheat, r3
+	cmp/eq	r3, r0
+	bf	3f
+	bra	4f
+	mov	#52, r3		! there the interrupted PC is at +52 (SR +56)
+3:	mov.l	@(16, r15), r0	! or the VBlank-in trampoline (the agent's r0: GAME40), PC at +32 (SR +36)
 	cmp/eq	#36, r0
 	bf	9f
-	mov.l	@(36, r15), r0	! the interrupted code's SR: only main code (IMASK 0) lends its time
+	mov	#32, r3
+4:	add	r15, r3		! r3: the interrupted PC's place
+	mov.l	@(4, r3), r0	! its SR: only main code (IMASK 0) lends its time
 	tst	#0xf0, r0
 	bf	9f
 	mov.l	@(8, r1), r0	! painting already, below this interrupt
@@ -109,10 +119,10 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov	#1, r0
 	mov.l	r0, @(8, r1)	! painting
 	mov.l	r0, @(12, r1)	! this frame painted
-	mov.l	@(32, r15), r0	! the interrupted PC, under the trampoline's and the agent's saves
+	mov.l	@r3, r0		! the interrupted PC
 	mov.l	r0, @(4, r1)
 	mov.l	.deferred, r0
-	mov.l	r0, @(32, r15)	! the game's rte comes back into `deferred`
+	mov.l	r0, @r3		! the dispatcher's (or the game's) rte comes back into `deferred`
 9:	rts
 	nop
 
@@ -124,6 +134,7 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 .wctl:		.word 0x0202
 	.balign 4
 .deferred:	.long deferred
+.run_cheat:	.long 0x020065c4	! ssfirm v0.9: RUN_CHEAT, right after it calls the agent
 
 paint:
 	mov.l	r4, @-r15
@@ -341,4 +352,4 @@ deferred:			! entered by the game's own rte, in the main code the interrupt stop
 closing:	.long 0, 0	! set by the Link before it turns the hook off
 state:		.long 0, 0	! painting now; this frame painted
 data:		.space 0x598
-stats:		.long 0, 0, 0	! VCNT at the start and the end of the last paint, paints done (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
+stats:		.long 0, 0, 0	! the last VBlank-in: interrupted PC, its SR; paints done (diagnosis, read through the bridge)	! +0 navy, gold; +4 34 row colours; +0x48 16 palette colours; +0x68 badge 32 x 32 x 4 bits; +0x268 text 192 x 34 x 1 bit
