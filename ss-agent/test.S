@@ -10,6 +10,22 @@
 	.equ BIOS_SET, 32
 	.equ GAME40, 36
 	.equ GAME41, 40
+	.equ DEFERRED, 56
+
+	.macro irq			! an interrupt the BIOS dispatches: its frame, then ssfirm's RUN_CHEAT (fake, below)
+	mov.l	9f, r0
+	mov	#0, r1
+	mov.l	r1, @-r15	! SR
+	mov.l	r0, @-r15	! PC: right after this macro
+	add	#-28, r15	! the dispatcher's saves
+	mov.l	7f, r0
+	jmp	@r0
+	nop
+	.balign 4
+9:	.long	8f
+7:	.long	0x020065b8
+8:
+	.endm
 
 	.macro call f
 	mov.l	9f, r0
@@ -68,6 +84,7 @@
 	.section .test, "ax"
 	.global _start
 _start:
+	put	cheat_addres, agent
 	put	list, ram
 	put	list+4, 5
 	put	list+8, ram+100
@@ -75,20 +92,20 @@ _start:
 	put	list+16, 0
 	put	list+20, 0
 	put	ctl+REQ, 1
-	call	agent
+	irq
 	expect	1, ctl+DONE, 1
 	expect	2, ctl+BUSY, 0
 	expect	3, ctl+COPIES, 1
 	expect	4, snap, 0x11223344
 	expect	5, snap+4, 0x55aabbcc
-	call	agent			! nothing asked: no copy
+	irq				! nothing asked: no copy
 	expect	6, ctl+COPIES, 1
-	put	ctl+REQ, 2		! asked, but a copy is "running" below us: skip
-	put	ctl+BUSY, 1
-	call	agent
+	put	ctl+REQ, 2		! asked, but work is already on its way out: nothing more
+	put	ctl+DEFERRED, 1
+	irq
 	expect	7, ctl+DONE, 1
-	put	ctl+BUSY, 0
-	call	agent
+	put	ctl+DEFERRED, 0
+	irq
 	expect	8, ctl+DONE, 2
 	expect	9, ctl+COPIES, 2
 
@@ -116,7 +133,7 @@ _start:
 	expect	15, cheat_addres, agent_chain
 	expect	16, ctl+OLD, old_handler
 	put	ctl+REQ, 3
-	call	agent_chain
+	irq				! cheat_addres is agent_chain now
 	expect	17, old_calls, 1
 	expect	18, ctl+DONE, 3
 
@@ -146,7 +163,14 @@ _start:
 	put	ctl+52, hook		! with the MCU side's hook on: it runs once per entry, and whatever it does to
 	put	ctl+48, 1		! r0-r3 the game's handler still sees its own values
 	put	ctl+REQ, 4		! an "interrupt" on vector 0x40: the agent answers, then the game's handler
-	li	sp_before, r8			! runs with every register and the stack exactly as they were
+	mov.l	3f, r0			! runs with every register and the stack exactly as they were
+	mov	#0, r1
+	mov.l	r1, @-r15		! the interrupt's frame: SR, PC
+	bra	4f
+	mov.l	r0, @-r15
+	.balign 4
+3:	.long	5f
+4:	li	sp_before, r8
 	mov.l	r15, @r8
 	li	set_handler, r8
 	mov.l	@r8, r8
@@ -158,9 +182,10 @@ _start:
 	mov	#5, r5
 	mov	#6, r6
 	mov	#7, r7
-	jsr	@r8
+	jmp	@r8
 	nop
-	expect	33, ctl+DONE, 4
+	.balign 4
+5:	expect	33, ctl+DONE, 4
 	expect	34, saw+36, 1
 	expect	35, saw, 0x70
 	expect	36, saw+4, 1
@@ -183,7 +208,7 @@ _start:
 1:
 	expect	45, hook_calls, 1
 	put	ctl+48, 0		! hook off: not called
-	call	agent
+	irq
 	expect	46, hook_calls, 1
 	mov	#0, r4
 	mov	#1, r3
@@ -214,8 +239,10 @@ game_handler:			! what a game's VBlank handler sees on entry
 	mov.l	r15, @(32, r9)
 	mov.l	@(36, r9), r0
 	add	#1, r0
-	rts
 	mov.l	r0, @(36, r9)
+	mov.l	@r15+, r0	! its rte, emulated: to the PC on the stack
+	jmp	@r0
+	add	#4, r15
 	.balign 4
 1:	.long	saw
 
@@ -250,6 +277,22 @@ old_handler:
 1:	.long	seen_id
 2:	.long	fake_handler
 3:	.long	cheat_addres
+
+	.section .run_cheat, "ax"	! fake RUN_CHEAT at 0x020065B8: its call to the agent returns to 0x020065C4
+	sts.l	pr, @-r15
+	mov.l	1f, r1
+	mov.l	@r1, r1
+	nop
+	jsr	@r1
+	nop
+	lds.l	@r15+, pr
+	add	#28, r15
+	mov.l	@r15+, r0	! the dispatcher's rte, emulated
+	jmp	@r0
+	add	#4, r15
+	nop
+	.balign 4
+1:	.long	cheat_addres
 
 	.section .cheat_patch, "ax"	! fake CHEAT_patch
 	mov.l	1f, r1

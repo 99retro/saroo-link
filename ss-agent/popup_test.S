@@ -2,38 +2,14 @@
 ! Exit status 0 = pass, otherwise the number of the failed check.
 	.equ BASE, 0x25c80000 + (12 * 512 + 40) * 2
 	.equ R, 1024			! one frame-buffer row
-	.macro intr v=0, sr=0		! an interrupt as the hook sees it, then the last rte. v 0: the BIOS dispatcher
-	mov.l	9f, r0			! through ssfirm's RUN_CHEAT (PC at +52); v 36/40: the agent's VBlank trampoline
-	mov.l	6f, r1			! (PC at +32)
-	mov.l	r1, @-r15	! SR
-	mov.l	r0, @-r15	! PC: right after this macro
-	.if \v
-	add	#-32, r15
-	mov	#\v, r0
-	mov.l	r0, @(16, r15)
-	.else
-	add	#-52, r15
-	mov.l	5f, r0
-	mov.l	r0, @r15	! the agent's pr: into RUN_CHEAT
-	mov	#0x1c, r0	! the agent's r0 (vector 0x47 * 4, low byte)
-	mov.l	r0, @(16, r15)
-	.endif
-	mov.l	7f, r0
+	.macro intr			! the agent calls the hook as a plain function
+	mov.l	9f, r0
 	jsr	@r0
 	nop
-	.if \v
-	add	#32, r15
-	.else
-	add	#52, r15
-	.endif
-	mov.l	@r15+, r0
-	jmp	@r0
-	add	#4, r15
+	bra	8f
+	nop
 	.balign 4
-9:	.long	8f
-7:	.long	popup
-6:	.long	\sr
-5:	.long	0x020065c4
+9:	.long	popup
 8:
 	.endm
 	.macro put addr, val
@@ -143,20 +119,10 @@ _start:
 	intr				! same frame: painted once already
 	expect	36, BASE, 0x12345678
 
-	put	0x25d00010, 0			! from VBlank-out: window yes, paint no
-	intr	40
+	put	0x25d00010, 0			! the next frame is painted again
+	intr
 	put	0x25d00010, 0x00020000
-	intr	40
-	expect	42, BASE, 0x12345678
-	put	0x25d00010, 0			! an interrupt in an interrupt (IMASK 14): no paint
-	intr	0, 0xe0
-	put	0x25d00010, 0x00020000
-	intr	0, 0xe0
-	expect	43, BASE, 0x12345678
-	put	0x25d00010, 0			! the VBlank-in trampoline's frame paints too
-	intr	36
-	put	0x25d00010, 0x00020000
-	intr	36
+	intr
 	expect	44, BASE, 0x833f833f
 	put	BASE, 0x12345678
 

@@ -15,14 +15,8 @@
 ! SDRAM ~4.6 us. So every write here is 32 bits (two pixels) and the cartridge is read as little as possible:
 ! 362 longs and 4800 writes a frame, about 3 ms. A copy loop of 2240 cartridge longs plus as many writes ran
 ! past a whole frame inside the interrupt and froze the game: keep the reads few.
-! The paint itself never runs inside an interrupt. In Daytona USA the hook only ever runs in the SMPC interrupt
-! (the game points the VBlank vectors at its own handlers), which the BIOS dispatcher runs with higher levels
-! let in: VBlank-in came in under a long paint and waited for the SMPC that the paint held, with IMASK 15, and
-! the game froze for good (13/12/2026, stack read on the console). So, with main code interrupted (IMASK 0),
-! the hook puts `deferred` in place of the interrupted PC on the stack; the handlers run as always and the
-! last rte lands in `deferred`, which paints with every interrupt free to come in, then goes back with its own
-! rte to where the game was. The game lends a few ms of its main loop. Frames understood: the BIOS dispatcher
-! through ssfirm v0.9's RUN_CHEAT (agent's pr 0x020065C4; PC at +52), and the agent's VBlank-in trampoline.
+! The agent calls it after the interrupt, in the code the interrupt stopped (agent.S, deferred): a paint done
+! inside the SMPC interrupt froze Daytona USA (13/12/2026).
 ! ponytail: only the plain 16-bit frame buffer (TVM 0) and normal resolution; other modes get neither box nor
 ! window. The window controls cannot be read back (VDP2 registers are write-only), so closing writes 0: a game
 ! that set its own windows once and never again loses them; one that rewrites them every frame does not.
@@ -90,20 +84,6 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	mov	#2, r0		! RBG0; the sprite layer (high byte) untouched
 	mov.w	r0, @(20, r3)
 
-	mov.l	@r15, r0	! where the agent returns to: ssfirm's RUN_CHEAT, in the BIOS dispatcher
-	mov.l	.run_cheat, r3
-	cmp/eq	r3, r0
-	bf	3f
-	bra	4f
-	mov	#52, r3		! there the interrupted PC is at +52 (SR +56)
-3:	mov.l	@(16, r15), r0	! or the VBlank-in trampoline (the agent's r0: GAME40), PC at +32 (SR +36)
-	cmp/eq	#36, r0
-	bf	9f
-	mov	#32, r3
-4:	add	r15, r3		! r3: the interrupted PC's place
-	mov.l	@(4, r3), r0	! its SR: only main code (IMASK 0) lends its time
-	tst	#0xf0, r0
-	bf	9f
 	mov.l	@(8, r1), r0	! painting already, below this interrupt
 	tst	r0, r0
 	bf	9f
@@ -118,11 +98,8 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 	bf	9f
 	mov	#1, r0
 	mov.l	r0, @(8, r1)	! painting
+	bra	paint
 	mov.l	r0, @(12, r1)	! this frame painted
-	mov.l	@r3, r0		! the interrupted PC
-	mov.l	r0, @(4, r1)
-	mov.l	.deferred, r0
-	mov.l	r0, @r3		! the dispatcher's (or the game's) rte comes back into `deferred`
 9:	rts
 	nop
 
@@ -132,9 +109,6 @@ popup:				! may use r0-r3 (the agent's contract), keeps everything else
 .closing:	.long closing + THROUGH
 .wex:		.word (X + W - 1) * 2
 .wctl:		.word 0x0202
-	.balign 4
-.deferred:	.long deferred
-.run_cheat:	.long 0x020065c4	! ssfirm v0.9: RUN_CHEAT, right after it calls the agent
 
 paint:
 	mov.l	r4, @-r15
@@ -287,8 +261,10 @@ next:	mov.w	.skip, r0
 	mov.l	@r15+, r6
 	mov.l	@r15+, r5
 	mov.l	@r15+, r4
+	mov.l	.closing2, r1
+	mov	#0, r0
 	rts
-	nop
+	mov.l	r0, @(8, r1)	! painting done
 
 fill:				! r7 longs of r0 at r5
 	mov.l	r0, @r5
@@ -298,45 +274,6 @@ fill:				! r7 longs of r0 at r5
 	rts
 	nop
 
-deferred:			! entered by the game's own rte, in the main code the interrupt stopped, at its level
-	add	#-8, r15	! room for our own rte: PC, SR
-	mov.l	r0, @-r15
-	mov.l	r1, @-r15
-	mov.l	r2, @-r15
-	mov.l	r3, @-r15
-	sts.l	pr, @-r15
-	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr and rte trap
-	mov	#0, r0
-	.else
-	stc	sr, r0		! the interrupted code's SR, as the game's rte gave it back
-	.endif
-	mov.l	r0, @(24, r15)
-	mov.l	.closing2, r1
-	mov.l	@(4, r1), r0
-	mov.l	r0, @(20, r15)
-	mov.l	.edsr2, r2	! VDP1 may have started the next frame in the meantime
-	mov.w	@r2, r0
-	tst	#2, r0
-	bt	1f
-	bsr	paint
-	nop
-1:	mov.l	.closing2, r1
-	mov	#0, r0
-	mov.l	r0, @(8, r1)	! painting done
-	lds.l	@r15+, pr
-	mov.l	@r15+, r3
-	mov.l	@r15+, r2
-	mov.l	@r15+, r1
-	mov.l	@r15+, r0
-	.ifdef FAKE_SR
-	lds.l	@r15+, pr
-	rts
-	add	#4, r15
-	.else
-	rte
-	nop
-	.endif
-
 	.balign 4
 .dat:		.long data + THROUGH
 .fb:		.long FB
@@ -345,7 +282,6 @@ deferred:			! entered by the game's own rte, in the main code the interrupt stop
 .skip:		.word (512 - W) * 2
 	.balign 4
 .stats:		.long stats + THROUGH
-.edsr2:		.long EDSR
 
 
 	.org 0x300

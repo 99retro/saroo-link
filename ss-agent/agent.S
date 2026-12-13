@@ -4,9 +4,13 @@
 !
 !   launch  runs once per game start, in place of patch_game(): calls the real one, then installs the stock
 !           per-interrupt hook (CHEAT_patch, BIOS dispatch at 0x0600090C) with our agent as its handler.
-!   agent   runs on every BIOS-dispatched interrupt and keeps every register. Idle cost: 23 instructions.
-!           When the MCU side asks for a
-!           snapshot (REQ != DONE) it copies every range of the watch list into SNAP and answers DONE = REQ.
+!   agent   runs on every BIOS-dispatched interrupt and keeps every register. When there is work (a snapshot
+!           asked, REQ != DONE, or the MCU side's hook on) it does none of it there: it puts `deferred` in
+!           place of the interrupted PC on the stack. The handlers run as always and their last rte lands in
+!           deferred, which runs the hook, copies every range of the watch list into SNAP, answers DONE = REQ
+!           and goes back with its own rte. Daytona USA froze for good with that work done in the interrupt
+!           (13/12/2026): the agent runs in the SMPC interrupt, which the BIOS dispatcher runs with higher
+!           levels let in; VBlank-in came in under a long copy and waited for the SMPC the copy held.
 !
 ! The SH-2 has a cache and the MCU writes this memory behind its back. So: the literal is patched before the
 ! Saturn ever reads it (at power on, see fw-link), and everything the MCU changes later (the control block, the
@@ -32,6 +36,8 @@
 	.equ CALLS,    44	! times the agent was entered: tells the MCU side the hook is alive without a snapshot
 	.equ HOOK_ON,  48	! the MCU side has something of its own to run in here (the pop-up painter, ss-popup):
 	.equ HOOK,     52	! its address goes in first and HOOK_ON after
+	.equ DEFERRED, 56	! the work is on its way out of the interrupt (see deferred)
+	.equ ORIG_PC,  60	! where the interrupted code goes on, meanwhile
 	.equ SETUINT,  0x06000300	! BIOS pointer: void SYS_SETUINT(vector, handler)
 	.ifndef THROUGH		! the self-test runs without the mirror (qemu user mode has no such thing)
 	.equ THROUGH,  0x20000000
@@ -112,6 +118,7 @@ tramp41:
 1:	sts.l	pr, @-r15
 	bsr	agent			! keeps every register
 	mov.l	r1, @-r15
+tramp_ret:
 	mov.l	.ctl, r1
 	mov.l	@(r0, r1), r0		! the game's handler
 	mov.l	@r15+, r1
@@ -126,37 +133,79 @@ agent_chain:			! same as agent, but first runs the stock game patch's own handle
 	jsr	@r0
 	nop
 	lds.l	@r15+, pr
-agent:				! keeps r0-r7: the stock hook goes straight back into the BIOS dispatch, which
-	mov.l	r0, @-r15	! still has live values in them. Seen on the console on 12/12/2026: with a copy
-	mov.l	r1, @-r15	! that used r0 and r4-r7 freely, two games answered one snapshot and froze.
-	mov.l	r2, @-r15	! ponytail: the T bit is not kept (stc sr would trap in the user-mode self-test)
+agent:				! keeps every register; the work itself is done after the interrupt (deferred)
+	mov.l	r0, @-r15
+	mov.l	r1, @-r15
+	mov.l	r2, @-r15
 	mov.l	r3, @-r15
 	mov.l	.ctl, r1
 	mov.l	@(CALLS, r1), r0
 	add	#1, r0
 	mov.l	r0, @(CALLS, r1)
+	mov.l	@(DEFERRED, r1), r0	! work already on its way: nothing more until it is done
+	tst	r0, r0
+	bf	9f
 	mov.l	@(HOOK_ON, r1), r0	! 0 or 1: the two halves the bus carries differ in one only, so it is never read
-	tst	r0, r0			! half written (an address would be). The hook may use r0-r3 and keeps the rest;
-	bt	5f			! nested interrupts enter it again, that is its own business.
-	sts.l	pr, @-r15
-	mov.l	@(HOOK, r1), r0
-	jsr	@r0
-	nop
-	lds.l	@r15+, pr
-	mov.l	.ctl, r1
-5:	mov.l	@(REQ, r1), r2
+	tst	r0, r0			! half written (an address would be)
+	bf	1f
+	mov.l	@(REQ, r1), r2
 	mov.l	@(DONE, r1), r3
 	cmp/eq	r2, r3
 	bt	9f
-	mov.l	@(BUSY, r1), r0	! a copy interrupted below us is still running: let it finish
-	tst	r0, r0
-	bf	9f
+1:	sts	pr, r0			! who called: ssfirm's RUN_CHEAT, inside the BIOS dispatcher, or a trampoline
+	mov.l	.run_cheat_ret, r2
+	cmp/eq	r2, r0
+	bf	2f
+	bra	3f
+	mov	#48, r2			! interrupted PC: ours 16, RUN_CHEAT's pr 4, the dispatcher's 28
+2:	mov.l	.tramp_ret, r2
+	cmp/eq	r2, r0
+	bf	9f			! ponytail: any other caller gets no work done (none seen)
+	mov	#28, r2			! ours 16, the trampoline's r0, pr, r1
+3:	add	r15, r2
+	mov.l	@r2, r0
+	mov.l	r0, @(ORIG_PC, r1)
+	mov.l	.deferred, r0
+	mov.l	r0, @r2			! the last rte of this interrupt comes back into deferred
 	mov	#1, r0
-	mov.l	r0, @(BUSY, r1)
+	mov.l	r0, @(DEFERRED, r1)
+9:	mov.l	@r15+, r3
+	mov.l	@r15+, r2
+	mov.l	@r15+, r1
+	rts
+	mov.l	@r15+, r0
+
+deferred:			! in the code the interrupt stopped, at its level, every interrupt free to come in
+	add	#-8, r15	! room for our own rte: PC, SR
+	mov.l	r0, @-r15
+	mov.l	r1, @-r15
+	mov.l	r2, @-r15
+	mov.l	r3, @-r15
 	mov.l	r4, @-r15
 	mov.l	r5, @-r15
 	mov.l	r6, @-r15
 	mov.l	r7, @-r15
+	sts.l	pr, @-r15
+	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr and rte trap
+	mov	#0, r0
+	.else
+	stc	sr, r0		! the stopped code's SR, as the last rte gave it back
+	.endif
+	mov.l	r0, @(40, r15)
+	mov.l	.ctl, r1
+	mov.l	@(ORIG_PC, r1), r0
+	mov.l	r0, @(36, r15)
+	mov.l	@(HOOK_ON, r1), r0	! the MCU side's own code (the pop-up painter): may use r0-r3, keeps the rest
+	tst	r0, r0
+	bt	5f
+	mov.l	@(HOOK, r1), r0
+	jsr	@r0
+	nop
+	mov.l	.ctl, r1
+5:	mov.l	@(REQ, r1), r2
+	mov.l	@(DONE, r1), r3
+	cmp/eq	r2, r3
+	bt	8f
 	mov.l	.list, r4
 	mov.l	.snap, r5
 2:	mov.l	@r4+, r6	! address
@@ -174,17 +223,25 @@ agent:				! keeps r0-r7: the stock hook goes straight back into the BIOS dispatc
 	add	#1, r0
 	mov.l	r0, @(COPIES, r1)
 	mov.l	r2, @(DONE, r1)
-	mov	#0, r0
-	mov.l	r0, @(BUSY, r1)
+8:	mov	#0, r0
+	mov.l	r0, @(DEFERRED, r1)	! the stack below holds our way back: a new interrupt may defer again
+	lds.l	@r15+, pr
 	mov.l	@r15+, r7
 	mov.l	@r15+, r6
 	mov.l	@r15+, r5
 	mov.l	@r15+, r4
-9:	mov.l	@r15+, r3
+	mov.l	@r15+, r3
 	mov.l	@r15+, r2
 	mov.l	@r15+, r1
-	rts
 	mov.l	@r15+, r0
+	.ifdef FAKE_SR
+	lds.l	@r15+, pr
+	rts
+	add	#4, r15
+	.else
+	rte
+	nop
+	.endif
 
 	.balign 4
 .patch_game:	.long PATCH_GAME
@@ -199,10 +256,13 @@ agent:				! keeps r0-r7: the stock hook goes straight back into the BIOS dispatc
 .ctl:		.long ctl + THROUGH
 .list:		.long list + THROUGH
 .snap:		.long snap + THROUGH
+.deferred:	.long deferred
+.tramp_ret:	.long tramp_ret
+.run_cheat_ret:	.long 0x020065c4	! ssfirm v0.9: in RUN_CHEAT, right after its call to us
 
 	.org 0x400
 ctl:	.ascii "SLAG"
-	.long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	.long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	.org 0x1000
 list:	.long 0, 0		! (address, length) pairs, up to 0x1000 bytes of them
 	.org 0x2000
