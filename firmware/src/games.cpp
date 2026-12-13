@@ -16,6 +16,7 @@ struct Game {
     String name, product, md5;
     int32_t id;  // -1: not asked yet
     bool set;    // the server has published achievements for it. Knowing the hash is not that: KOF '97 loads as 0/0
+    String gid;  // product number and version as on the disc, 16 characters: what saroocfg.txt names a game by
 };
 
 static std::vector<Game> games;
@@ -63,6 +64,7 @@ static void scan() {
             game.md5 = md5.toString();
             game.product = String((const char *)header + 0x20, 10);
             game.product.trim();
+            game.gid = String((const char *)header + 0x20, 16);
             game.id = cached(game.md5);
         }
         found.push_back(game);
@@ -125,7 +127,7 @@ String games_json() {
     xSemaphoreTake(lock, portMAX_DELAY);
     for (size_t i = 0; i < games.size(); i++) {
         out += String(i ? "," : "") + "{\"name\":" + json(games[i].name) + ",\"product\":" + json(games[i].product) + ",\"id\":" +
-               (games[i].id < 0 ? String("null") : String(games[i].id)) + ",\"set\":" + json(games[i].set) + "}";
+               (games[i].id < 0 ? String("null") : String(games[i].id)) + ",\"set\":" + json(games[i].set) + ",\"gid\":" + json(games[i].gid) + "}";
     }
     xSemaphoreGive(lock);
     return out + "]}";

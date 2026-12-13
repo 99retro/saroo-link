@@ -1,6 +1,7 @@
 """Serves the Link's page with a fake API, to look at it without the hardware.
 
     python3 tools/dev_server.py [port]     then open http://localhost:8766
+The SAROO's card and its options: tools/dev_card.py.
 """
 import http.server
 import json
@@ -11,6 +12,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import ui_page  # noqa: E402
 import dev_saves  # noqa: E402
+import dev_card  # noqa: E402
 
 RA = {"status": "NiGHTS into Dreams...: 12/48 achievements", "user": "someone", "game": "NiGHTS into Dreams...", "tracking": True, "unlocked": 12,
       "total": 48, "points": 95, "unlock": {"event_type": "unlocked", "title": "Sweet Dreams", "description": "Clear Spring Valley", "points": 5, "game": "NiGHTS into Dreams..."}}
@@ -19,9 +21,9 @@ STATUS = {"link": {"version": "0.1.0", "cart": True, "ip": "192.168.1.50", "rssi
           "netlink": {"fpga": False, "state": "idle", "peer": "", "port": 1337},
           "cart_info": "FPGA  : 5253 1205\nlink  : stock v0.9 + module\nagent : in place (1), games started 1, snapshots 5121",
           "log": "SAROO Link 0.1.0\nwifi: home 192.168.1.50\ncart: SAROO connected\nsaves: 327680 bytes copied\nra: logged in as someone\n"}
-GAMES = {"scanning": False, "games": [{"name": "NiGHTS Into Dreams", "product": "MK-81020", "id": 14527, "set": True}, {"name": "Guardian Heroes", "product": "MK-81035", "id": 14513, "set": True},
-                                        {"name": "Radiant Silvergun", "product": "T-32902G", "id": 0, "set": False}, {"name": "Sonic R", "product": "MK-81800", "id": 14549, "set": True},
-                                        {"name": "The King of Fighters '95", "product": "", "id": 0, "set": False}]}
+GAMES = {"scanning": False, "games": [{"name": "NiGHTS Into Dreams", "product": "MK-81020", "id": 14527, "set": True, "gid": "MK-81020  V1.000"}, {"name": "Guardian Heroes", "product": "MK-81035", "id": 14513, "set": True, "gid": "MK-81035  V1.000"},
+                                        {"name": "Radiant Silvergun", "product": "T-32902G", "id": 0, "set": False, "gid": "T-32902G  V1.004"}, {"name": "Sonic R", "product": "MK-81800", "id": 14549, "set": True, "gid": "MK-81800  V1.001"},
+                                        {"name": "The King of Fighters '95", "product": "", "id": 0, "set": False, "gid": ""}]}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -50,6 +52,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
+    port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8766
+    dev_card.install(Handler, STATUS)
     print("http://localhost:%d" % port)
     http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

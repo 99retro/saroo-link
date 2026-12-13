@@ -26,6 +26,7 @@
 #include <WiFi.h>
 
 #include "cart.h"
+#include "files.h"
 #include "games_list.h"
 #include "mqtt.h"
 #include "netlink.h"
@@ -558,6 +559,7 @@ void setup() {
     web.on("/popup", HTTP_POST, page_popup);
     web.serveStatic("/saves/", LittleFS, "/saves/");
     saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
+    files_begin(web);
     web.begin();
     bridge.begin();
     xTaskCreate(bridge_task, "bridge", 8192, nullptr, 3, nullptr);
