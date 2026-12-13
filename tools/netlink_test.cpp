@@ -12,14 +12,18 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <sstream>
 #include <string>
 
 #include <arpa/inet.h>
 
+#define HEX 16
 struct String : std::string {  // the little of Arduino's String the protocol uses
     using std::string::string;
     String(const std::string &s) : std::string(s) {}
+    String(unsigned long v, int base) : std::string(base == 16 ? (std::stringstream() << std::hex << v).str() : std::to_string(v)) {}
     bool startsWith(const char *p) const { return rfind(p, 0) == 0; }
+    bool endsWith(const char *p) const { size_t n = strlen(p); return size() >= n && compare(size() - n, n, p) == 0; }
     int indexOf(const char *p) const { return (int)find(p); }
 };
 static String operator+(const String &a, const char *b) { return String((const std::string &)a + b); }
@@ -135,6 +139,7 @@ static int knock(uint16_t port) {  // some other caller: a plain socket
     return connect(s, (struct sockaddr *)&to, sizeof to) ? -1 : s;
 }
 
+#ifndef NETLINK_SIDE_ONLY  // tools/emu_netlink_test.cpp takes the Side above and brings its own main
 int main() {
     signal(SIGPIPE, SIG_IGN);
     uint16_t pa = 23000 + getpid() % 2000, pb = pa + 1;
@@ -246,3 +251,4 @@ int main() {
     printf(failed ? "netlink test: %d of %d FAILED\n" : "netlink test: pass (%2$d checks)\n", failed, checks);
     return failed != 0;
 }
+#endif

@@ -121,11 +121,15 @@ static void modem_from_saturn(Modem &m, const uint8_t *data, size_t n, uint32_t 
         uint8_t c = data[i];
         if (m.state == Modem::DATA) {
             // "+++" after a second of silence (and before another, see modem_tick) is not data's business, but a
-            // real modem has sent it by the time it knows: so do we.
-            m.plus = c == m.sreg[2] && (m.plus || now_ms - m.last_ms >= 1000) ? m.plus + 1 : 0;
-            m.to_peer(&c, 1, m.ctx);
-            m.last_ms = now_ms;
-            continue;
+            // real modem has sent it by the time it knows: so do we. Nothing here leaves DATA, so the rest of the
+            // visit goes out in one piece: one TCP segment, not one per byte (Kronos's and Yabause's netlink.c
+            // mix up their receive buffer when bytes come one at a time: tools/emu_netlink_test.sh).
+            for (size_t j = i; j < n; j++) {
+                m.plus = data[j] == m.sreg[2] && (m.plus || now_ms - m.last_ms >= 1000) ? m.plus + 1 : 0;
+                m.last_ms = now_ms;
+            }
+            m.to_peer(data + i, n - i, m.ctx);
+            return;
         }
         m.last_ms = now_ms;
         if (m.state == Modem::DIALLING) {  // any key while dialling gives up
