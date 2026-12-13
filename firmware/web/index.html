@@ -128,6 +128,159 @@ input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;borde
       <p class="note" data-t="saves-note">The Saturn's internal saves of every game (SS_SAVE.BIN on the card), copied when the SAROO shows up.</p>
     </section>
 
+    <!-- ======== saves by game and Google Drive (src/saves.cpp, src/drive.cpp): markup, two rules and script, all of it here ======== -->
+    <style>
+    #sv.locked .w,#dr.locked .w{opacity:.4}
+    #sv-list{max-height:none}
+    #sv-list li.g{margin-top:6px;border-bottom:var(--u) solid var(--k1)}
+    #sv-list li.g .n{font:400 24px/1.1 var(--px)}
+    #sv-list li:not(.g){padding-left:22px}
+    #dr-digits{font-size:44px;letter-spacing:.08em;color:var(--gold);margin:4px 0}
+    @media(max-width:640px){#sv-list li,#dr-list li{flex-wrap:wrap}#sv-list .n,#dr-list .n{flex-basis:calc(100% - 40px)}#sv-list .v,#dr-list .v{flex:1}}  /* a phone: the name on a line of its own */
+    </style>
+    <section class="panel wide" id="sv">
+      <h2><i style="background-image:var(--px-save)"></i><span data-t="sv-title">Saves by game</span></h2>
+      <div class="tv" id="sv-tv" hidden><div class="sub" id="sv-say"></div></div>
+      <ul class="list" id="sv-list"></ul>
+      <p class="note"><span class="lamp" id="sv-lamp"></span><span id="sv-state"></span></p>
+      <div class="acts">
+        <button class="btn w" type="button" id="sv-current"><i class="b"></i><span data-t="sv-put-current">Current copy to card</span></button>
+        <button class="btn w" type="button" id="sv-previous"><i class="b"></i><span data-t="sv-put-previous">Previous copy to card</span></button>
+        <button class="btn w" type="button" id="sv-whole"><i class="c"></i><span data-t="sv-put-file">A file to card</span></button>
+      </div>
+      <input type="file" id="sv-pick" hidden>
+      <p class="note" data-t="sv-note">Each game on the card has its own save area. A .BUP is one save, the file that save sites and tools such as Pseudo Saturn Kai use: take one of yours out, or put somebody else's into a game with "+ .BUP". The card is only changed with the SAROO's menu on the screen: a game that is running would write its own saves back over the change. A game that is not in this list yet has no area: start it once through the SAROO and come back to the menu. What the card had before each change stays on the Link as the previous copy.</p>
+    </section>
+
+    <section class="panel wide" id="dr">
+      <h2><i style="background-image:var(--px-net)"></i>Google Drive</h2>
+      <p id="dr-now"></p>
+      <div class="tv" id="dr-code" hidden style="margin-top:10px">
+        <div class="sub" data-t="dr-type">On a phone or a computer, open this address and type the code:</div>
+        <div class="big"><a id="dr-url" target="_blank" rel="noopener"></a></div>
+        <div class="big" id="dr-digits"></div>
+        <div class="sub" id="dr-left"></div>
+      </div>
+      <div class="acts">
+        <button class="btn" type="button" id="dr-connect"><i></i><span data-t="dr-connect">Connect</span></button>
+        <button class="btn" type="button" id="dr-sync"><i></i><span data-t="dr-sync">Send now</span></button>
+        <button class="btn" type="button" id="dr-off"><i class="b"></i><span data-t="dr-disconnect">Disconnect</span></button>
+      </div>
+      <ul class="list" id="dr-list" style="margin-top:12px"></ul>
+      <p class="note" data-t="dr-note">Every new copy of the saves goes to a folder "SAROO Link" in your Drive; the newest 30 stay, and any of them can come back to the card. The Link only sees the files it puts there. Google's page names the app the sign-in is registered under.</p>
+    </section>
+    <script>
+    // Runs once the page's own script, further down, has defined t, $, toast, games and last.
+    addEventListener("DOMContentLoaded", () => {
+      let sv = null, dr = null, said = null, seen = "", told = "", slot = 0;
+      const make = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls || ""; e.textContent = text || ""; return e; };
+      const day = minutes => new Date(Date.UTC(1980, 0, 1) + minutes * 60000).toISOString().slice(0, 10);  // the Saturn counts minutes from 1980
+      const when = iso => new Date(iso).toLocaleString(lang == "pt" ? "pt-BR" : "en-GB", {dateStyle: "short", timeStyle: "short"});
+      const title = id => { const g = games && games.games.find(g => g.product && g.product == id.slice(0, 10).trim()); return g ? g.name : id.trim().replace(/ +/g, " "); };
+      const row = (ul, cls, icon, name, detail) => {
+        const li = make("li", cls), i = make("i");
+        i.style.backgroundImage = "var(--px-" + icon + ")";
+        li.append(i, make("span", "n", name), make("span", "v", detail));
+        ul.appendChild(li);
+        return li;
+      };
+
+      function draw() {
+        if (!sv) return;
+        $("sv").classList.toggle("locked", !sv.files);
+        $("dr").classList.toggle("locked", !sv.files);
+        $("sv-lamp").className = "lamp" + (sv.files ? " on" : "");
+        $("sv-state").textContent = t(sv.files ? "sv-open" : "sv-locked");
+        $("sv-tv").hidden = !said;
+        if (said) $("sv-say").textContent = t("sv-" + said.why).replace("%n", said.n).replace("%m", said.left);
+        $("sv-previous").hidden = !sv.previous;
+        const ul = $("sv-list");
+        ul.textContent = "";
+        for (const game of sv.games) {
+          const about = game.state == "damaged" ? t("sv-is-damaged") : game.state == "empty" ? t("sv-is-empty") : t("sv-free").replace("%s", game.free);
+          const add = make("button", "tool w", "+ .BUP");
+          add.onclick = () => pick(game.slot);
+          row(ul, "g", "disc", title(game.id), about).append(add);
+          for (const save of game.saves) {
+            const out = make("a", "tool", ".BUP"), del = make("button", "tool w", "X");
+            out.href = "/api/saves/bup?slot=" + game.slot + "&block=" + save.block;
+            out.download = save.name + ".BUP";
+            del.onclick = () => confirm(t("sv-sure-delete").replace("%s", save.name)) && act("/api/saves/delete", new URLSearchParams({slot: game.slot, block: save.block, name: save.name}));
+            row(ul, "", "save", save.name + (save.comment.trim() ? "  " + save.comment.trim() : ""), save.size + " B · " + day(save.date)).append(out, del);
+          }
+        }
+        if (!sv.games.length) row(ul, "no", "save", t("sv-none"), "");
+      }
+
+      async function load() {
+        try { sv = await (await fetch("/api/saves")).json(); draw(); } catch (e) {}
+      }
+
+      async function act(url, body) {
+        said = {why: "working"};
+        draw();
+        try { said = await (await fetch(url, {method: "POST", body})).json(); } catch (e) { said = {why: "lost"}; }
+        toast(t(said.ok ? "sv-done" : "sv-not-done"));
+        load();
+      }
+
+      function pick(to) {
+        slot = to;
+        $("sv-pick").value = "";
+        $("sv-pick").click();
+      }
+      $("sv-pick").onchange = () => {
+        const body = new FormData();
+        body.append("file", $("sv-pick").files[0]);
+        act("/api/saves/upload?slot=" + slot, body);
+      };
+      $("sv-whole").onclick = () => confirm(t("sv-sure-restore")) && pick(0);
+      for (const from of ["current", "previous"]) $("sv-" + from).onclick = () => confirm(t("sv-sure-restore")) && act("/api/saves/restore", new URLSearchParams({from}));
+
+      function drive(d) {
+        dr = d;
+        const on = d.state == "on", code = d.state == "code";
+        $("dr-now").textContent = on ? t("dr-on").replace("%s", d.account || "Google") + "  ·  " + (d.busy ? t("dr-" + d.busy) : d.last ? t("dr-last") + " " + when(d.last) : t("dr-none"))
+                                     : t("dr-" + d.state) + (d.error ? "  ·  " + d.error : "");
+        $("dr-code").hidden = !code;
+        $("dr-url").textContent = d.url.replace("https://", "");
+        $("dr-url").href = d.url;
+        $("dr-digits").textContent = d.code;
+        $("dr-left").textContent = t("dr-left").replace("%s", Math.ceil(d.expires / 60));
+        $("dr-connect").hidden = on || code || d.state == "asking";
+        $("dr-sync").hidden = !on;
+        $("dr-off").hidden = !on && !code;
+        const ul = $("dr-list");
+        ul.textContent = "";
+        for (const copy of on ? d.versions : []) {
+          const put = make("button", "tool w", t("dr-put"));
+          put.onclick = () => { if (confirm(t("sv-sure-restore"))) { said = {why: "working"}; draw(); ask("restore", copy.id); } };
+          row(ul, "", "save", when(copy.time), Math.round(copy.size / 1024) + " KB").append(put);
+        }
+        const result = JSON.stringify(d.result);
+        if (d.result && result != told) { said = d.result; draw(); load(); }  // a copy from the Drive has been put back (or not)
+        told = result;
+      }
+
+      async function ask(what, id) {
+        try { drive(await (await fetch("/api/drive", {method: what ? "POST" : "GET", body: what ? new URLSearchParams({do: what, id: id || ""}) : undefined})).json()); } catch (e) {}
+      }
+      $("dr-connect").onclick = () => ask("connect");
+      $("dr-sync").onclick = () => ask("sync");
+      $("dr-off").onclick = () => ask("disconnect");
+
+      $("lang").addEventListener("click", () => { draw(); if (dr) drive(dr); });
+      setInterval(() => {
+        ask();
+        const now = last ? last.saves + last.files + (games ? games.games.length : 0) : "";  // a new copy, a game started or ended, the names arrived
+        if (now != seen) { seen = now; load(); }
+      }, 3000);
+      load();
+      ask();
+    });
+    </script>
+    <!-- ======== end of saves by game and Google Drive ======== -->
+
     <section class="panel">
       <h2><i style="background-image:var(--px-net)"></i>NetLink</h2>
       <p id="netlink-now"></p>

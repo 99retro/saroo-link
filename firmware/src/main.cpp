@@ -31,6 +31,7 @@
 #include "netlink.h"
 #include "popup.h"
 #include "ra.h"
+#include "saves.h"
 #include "ui.h"
 #include "usb/usb_host.h"
 #include "esp_core_dump.h"
@@ -556,6 +557,7 @@ void setup() {
     web.on("/saves", HTTP_POST, page_saves);
     web.on("/popup", HTTP_POST, page_popup);
     web.serveStatic("/saves/", LittleFS, "/saves/");
+    saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
     web.begin();
     bridge.begin();
     xTaskCreate(bridge_task, "bridge", 8192, nullptr, 3, nullptr);

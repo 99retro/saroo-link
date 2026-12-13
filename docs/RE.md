@@ -652,6 +652,52 @@ Pad USB-OTG aberto (sem 5 V na porta), pelo mesmo motivo do cabo: VBUS → D7 �
   aprendendo o cliente, não o firmware.
 - **Não aconteceu de madrugada:** o limite de uso da conta parou tudo das ~03:10 às 10:05.
 
+### Saves: o `SS_SAVE.BIN`, o `.BUP` e como a página mexe neles (13/12/2026)
+
+Conferido no fonte do SAROO (`Firm_MCU/Saturn/saturn_utils.c`: `open_savefile`, `load_savefile`, `flush_savefile`;
+`Firm_Saturn/game_save.c`: `sro_bup_*`; `tools/savetool/sr_bup.c` e `bup_format.h`) e no arquivo real do cartão
+(393216 bytes = índice + 5 jogos). Código: `firmware/src/saves_format.h` (sem Arduino), `saves.cpp`, `drive.cpp`.
+
+- **Arquivo**: bloco 0 (64 KB) = `"Saroo Save File\0"` e depois uma entrada de 16 bytes por jogo, a entrada *i* em
+  `i*16` (produto + versão do IP.BIN, ex. `MK-81200  V1.000`; o SAROO compara só as 8 primeiras letras; a lista
+  acaba em 4 zeros). A área do jogo *i* fica em `i*0x10000`, 64 KB cada.
+- **Área**: formato do próprio SAROO, **não** o da BIOS do Saturn. 512 blocos de 128 bytes, big-endian. Bloco 0:
+  `"SaroSave"`, +0x08 tamanho (0x10000), +0x0C tamanho do bloco (0x80), +0x0E blocos livres, +0x20 id do jogo (zeros
+  em áreas reais), +0x3E primeiro save, +0x40 mapa de 512 bits (LSB primeiro). Bloco inicial de cada save: +0x00
+  nome (11), +0x0C tamanho, +0x10 comentário (10), +0x1B idioma, +0x1C data (minutos desde 1980), +0x3E próximo
+  save, +0x40 mapa de 512 bits com os blocos de dados dele (em ordem crescente).
+- **Área nova** é toda zeros até o jogo chamar `BUP_Init` (o lado Saturn do SAROO formata nessa hora). O SAROO
+  só cria a área (e a entrada do índice) quando o jogo é aberto por ele.
+- **`.BUP`** ("Vmem", o dos sites de saves e do Pseudo Saturn Kai): cabeçalho de 64 bytes big-endian (+0x00 `Vmem`,
+  +0x10 nome[12], +0x1C comentário[11], +0x27 idioma, +0x28 data, +0x2C tamanho, +0x34 data de novo) + os dados.
+- **Quando o SAROO lê e grava**: ao abrir um jogo (`LSAVE`, SSCMD 0x0A) a área vai inteira para a SDRAM (MCU
+  0x610A4000 = Saturn 0x020A4000); a cada save/apagar/formatar do jogo (`SSAVE`, 0x09) a área inteira volta da SDRAM
+  para o arquivo. Ou seja: com o jogo aberto, o que estiver no arquivo é regravado por cima.
+- **O arquivo fica aberto para sempre** (`ss_fp`, e `sm_fp` do `SS_MEMS.BIN`), com FatFs sem trava (`FF_FS_LOCK 0`).
+  Recriar o arquivo por baixo (`fput` = `FA_CREATE_ALWAYS`) solta e realoca os clusters: o SAROO continuaria gravando
+  em clusters que já não são do arquivo, ou perderia o handle e pararia de salvar sem avisar.
+
+Regras que o Link segue por causa disso (`saves.cpp`):
+
+1. `SS_SAVE.BIN` só por `cart_patch` (`fwrite` do módulo), uma área de 64 KB por vez, nunca o índice, nunca além
+   do tamanho atual. Cada área escrita é lida de volta (`fread`) e comparada.
+2. Só no menu do SAROO (`cart_files_ok()`); com jogo rodando a API responde 409 `no-game`.
+3. Jogo sem área: nada é criado; a página diz para abrir o jogo uma vez pelo SAROO e voltar ao menu.
+4. Devolver uma cópia inteira (do Link, de um arquivo, do Drive) é uma **mescla por jogo** (`ss_restore`): cada jogo
+   que a cópia e o cartão têm (pela regra das 8 letras) recebe a área da cópia; jogo que o cartão não tem fica de
+   fora e a página conta quantos. Assim uma cópia maior ou com o índice em outra ordem nunca cresce o arquivo nem
+   troca saves entre jogos.
+5. Antes de qualquer mudança o arquivo do cartão vira a "cópia atual" do Link (a anterior vira "previous").
+
+Conferido no computador (`tools/saves_test.sh [SS_SAVE.BIN]`): os `.BUP` exportados saem idênticos aos do `savetool`
+do SAROO, e importar em cada área dá o mesmo arquivo que o `savetool`, byte a byte. **Nunca rodou na placa**: a API,
+o caminho `cart_patch` + leitura de volta e o Google Drive depois do código de acesso. Não feito: imagens cruas de
+emulador (Mednafen/Yabause, sem amostra real para testar) e o `SS_MEMS.BIN` (8 MiB, maior que a flash do Link).
+
+**Google Drive**: mesmo desenho do SC64 Link (código de aparelho pelo relay, escopo `drive.file`). Cada cópia nova
+vira um arquivo `SS_SAVE.BIN` separado na pasta "SAROO Link" (ficam os 30 mais novos), em vez de revisões do Drive,
+que somem depois de 30 dias/100 revisões. A tela de consentimento do Google mostra o nome do app do relay.
+
 ## 11. Próximo passo
 
 Precisa do **cartucho dentro do Saturn ligado**, com o cabo no Mac fazendo o papel do ESP32.
