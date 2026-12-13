@@ -1,0 +1,98 @@
+<!doctype html>
+<!-- One of the SAROO Link project's small pages. It wears the main page's look (index.html): see page.css
+     and page.js. Both languages are written here, one after the other.
+     STATUS: the Google Drive and online play paragraphs describe features still being built on 13 December 2026.
+     Hold them against the final firmware (folder, what is read from the account, the relay) before publishing. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1c2f8a">
+<title data-i="privacy_title">SAROO Link: privacy</title>
+<meta name="description" content="What the SAROO Link does with your data: your Google Drive, your RetroAchievements account and online play.">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="stylesheet" href="page.css">
+<script src="page.js"></script>
+</head>
+<body>
+<div class="screen" id="top">
+
+<header class="top">
+  <a class="mark" href="./" role="img" aria-label="SAROO Link"></a>
+  <div class="who"><b>SAROO Link</b><span data-i="tagline">Wi-Fi for the SAROO, on a real Sega Saturn</span></div>
+  <button class="tool" id="lang" type="button" translate="no" hidden>PT</button>
+</header>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="./#play" data-i="tab_play">Play</a>
+  <a href="./#web" data-i="tab_web">Web</a>
+  <a href="./#saves" data-i="tab_saves">Saves</a>
+  <a href="./#online" data-i="tab_online">Online</a>
+  <a href="./#build" data-i="tab_build">Build</a>
+  <a href="./#help" data-i="tab_help">Help</a>
+  <a href="./#status" data-i="tab_status">Status</a>
+</nav>
+
+<main class="both">
+
+<section class="panel text" id="en" lang="en">
+  <h2><i style="background-image:var(--px-logo)"></i><span>Privacy</span></h2>
+  <p class="flag">Last changed on 13 December 2026. <a href="#pt">Português</a></p>
+  <div class="pad"><p>SAROO Link is an open-source device you build and run at home. It has no account of its own, and its makers run no server that keeps your data. This page says what leaves your Link, and where it goes.</p></div>
+  <h3>Google Drive</h3>
+  <div class="pad"><p>Only if you choose to connect it, on the Link's web page. (On 13 December 2026 this part of the Link is still being written; this is what it does.)</p>
+<ul>
+<li><b>What it asks for.</b> One permission, the narrowest Google Drive has (<code>drive.file</code>): to create files and to see and change the files it created. The Link cannot see anything else in your Drive.</li>
+<li><b>What it does with it.</b> It creates a folder of its own in your Drive and keeps in it copies of your Saturn saves, replaced when the saves change. It reads the e-mail address of the account, to show you which account is connected.</li>
+<li><b>Where your data is kept.</b> The save copies are in your own Google Drive. The key that lets the Link reach them and the account's e-mail address are kept on your Link, in your home. Nothing is kept by the project.</li>
+<li><b>How it travels.</b> The saves go from your Link straight to Google. The sign-in is Google's sign-in for devices: the Link shows a code and you type it at Google's own address. That request passes through a relay run by the project, the one SC64 Link uses, which adds the application's own credentials and hands the request on to Google; it keeps nothing. Like any website, the company that hosts the relay (Cloudflare) sees the address the request comes from.</li>
+<li><b>Sharing.</b> Your Google data is not shared with anyone, not sold, not used for advertising and not used to train anything.</li>
+<li><b>Stopping.</b> Disconnecting on the Link's page makes the Link forget the account. You can also remove its access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, and delete the folder from your Drive whenever you like.</li>
+</ul>
+<p>SAROO Link's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p></div>
+  <h3>RetroAchievements</h3>
+  <div class="pad"><p>The Link asks retroachievements.org which games are on your card, by a fingerprint of the start of each disc, with or without an account. If you log in, your password goes from the Link to RetroAchievements once and is not kept; your user name and the login token they give back are kept on your Link, and the Link talks to them about the game you play and the achievements you unlock, as any RetroAchievements client does. Their own <a href="https://retroachievements.org/legal">terms and privacy policy</a> apply to that account.</p></div>
+  <h3>Online play</h3>
+  <div class="pad"><p>When a game dials, your Link connects straight to the address you gave it for the other player, or answers a call on the port you chose. No server of the project is in between. What passes is what the game sends to its modem. The other side sees the address you connect from. (Not running on a console yet.)</p></div>
+  <h3>Everything else</h3>
+  <div class="pad"><p>The Link's web page, its settings, your Wi-Fi password and the save copies in its own memory stay on the Link. If you set up MQTT, the Link publishes to the broker you give it and to nobody else. This website has no analytics and no cookies; it remembers the language you picked in your own browser. It is hosted by GitHub, which sees the requests any web host sees, and the firmware installer on the main page loads its code from unpkg.com.</p></div>
+  <h3>Questions</h3>
+  <div class="pad"><p>Open an issue at <a href="https://github.com/99retro/saroo-link/issues">github.com/99retro/saroo-link</a>.</p></div>
+</section>
+
+<section class="panel text" id="pt" lang="pt-BR">
+  <h2><i style="background-image:var(--px-logo)"></i><span>Privacidade</span></h2>
+  <p class="flag">Última alteração em 13 de dezembro de 2026. <a href="#en">English</a></p>
+  <div class="pad"><p>O SAROO Link é um aparelho de código aberto que você monta e usa em casa. Ele não tem conta própria, e quem faz o projeto não mantém nenhum servidor que guarde os seus dados. Esta página diz o que sai do seu Link e para onde vai.</p></div>
+  <h3>Google Drive</h3>
+  <div class="pad"><p>Só se você escolher conectar, na página web do Link. (Em 13 de dezembro de 2026 essa parte do Link ainda está sendo escrita; isto é o que ela faz.)</p>
+<ul>
+<li><b>O que ele pede.</b> Uma permissão, a mais restrita do Google Drive (<code>drive.file</code>): criar arquivos e ver e alterar os arquivos que ele mesmo criou. O Link não enxerga mais nada do seu Drive.</li>
+<li><b>O que ele faz.</b> Cria uma pasta dele no seu Drive e guarda nela cópias dos seus saves do Saturn, substituídas quando os saves mudam. Lê o e-mail da conta, para mostrar qual conta está conectada.</li>
+<li><b>Onde ficam os dados.</b> As cópias ficam no seu próprio Google Drive. A chave de acesso e o e-mail da conta ficam no seu Link, na sua casa. O projeto não guarda nada.</li>
+<li><b>Por onde passa.</b> Os saves vão do seu Link direto para o Google. O login é o login do Google para aparelhos: o Link mostra um código e você digita no endereço do próprio Google. Esse pedido passa por um relay do projeto, o mesmo que o SC64 Link usa, que acrescenta as credenciais do aplicativo e repassa o pedido ao Google, sem guardar nada. Como em qualquer site, a empresa que hospeda o relay (Cloudflare) vê o endereço de onde o pedido vem.</li>
+<li><b>Compartilhamento.</b> Seus dados do Google não são compartilhados com ninguém, nem vendidos, nem usados para publicidade ou para treinar qualquer coisa.</li>
+<li><b>Para parar.</b> Desconectar na página do Link faz o Link esquecer a conta. Você também pode remover o acesso em <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> e apagar a pasta do seu Drive quando quiser.</li>
+</ul>
+<p>O uso que o SAROO Link faz das informações recebidas das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado.</p></div>
+  <h3>RetroAchievements</h3>
+  <div class="pad"><p>O Link pergunta ao retroachievements.org quais jogos estão no seu cartão, por uma impressão digital do começo de cada disco, com ou sem conta. Se você fizer login, a sua senha vai do Link ao RetroAchievements uma vez e não fica guardada; o nome de usuário e o token que eles devolvem ficam no seu Link, e o Link fala com eles sobre o jogo que você joga e as conquistas que saem, como qualquer cliente do RetroAchievements. Os <a href="https://retroachievements.org/legal">termos e a política</a> deles valem para essa conta.</p></div>
+  <h3>Jogo online</h3>
+  <div class="pad"><p>Quando um jogo disca, o seu Link se conecta direto ao endereço que você deu para o outro jogador, ou atende uma ligação na porta que você escolheu. Nenhum servidor do projeto fica no meio. O que passa é o que o jogo manda para o modem dele. O outro lado vê o endereço de onde você conecta. (Ainda não roda num console.)</p></div>
+  <h3>Todo o resto</h3>
+  <div class="pad"><p>A página web do Link, as configurações, a senha do Wi-Fi e as cópias de save na memória dele ficam no Link. Com MQTT configurado, o Link publica só no broker que você informar. Este site não tem análise de acessos nem cookies; ele lembra o idioma que você escolheu no seu próprio navegador. É hospedado pelo GitHub, que vê os pedidos que qualquer hospedagem vê, e o instalador de firmware da página principal carrega o código dele de unpkg.com.</p></div>
+  <h3>Dúvidas</h3>
+  <div class="pad"><p>Abra uma issue em <a href="https://github.com/99retro/saroo-link/issues">github.com/99retro/saroo-link</a>.</p></div>
+</section>
+
+</main>
+
+<nav class="bar" aria-label="Actions">
+  <a class="btn" href="./" data-i="bar_home"><i aria-hidden="true">A</i>What is the SAROO Link?</a>
+  <a class="btn" href="#top" data-i="bar_top"><i class="c" aria-hidden="true">C</i>Top</a>
+</nav>
+
+</div>
+</body>
+</html>

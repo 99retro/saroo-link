@@ -4,7 +4,7 @@
 !
 !   launch  runs once per game start, in place of patch_game(): calls the real one, then installs the stock
 !           per-interrupt hook (CHEAT_patch, BIOS dispatch at 0x0600090C) with our agent as its handler.
-!   agent   runs on every BIOS-dispatched interrupt and keeps every register. Idle cost: 20 instructions.
+!   agent   runs on every BIOS-dispatched interrupt and keeps every register. Idle cost: 23 instructions.
 !           When the MCU side asks for a
 !           snapshot (REQ != DONE) it copies every range of the watch list into SNAP and answers DONE = REQ.
 !
@@ -30,6 +30,8 @@
 	.equ GAME40,   36	! the game's own handlers for VBlank in (vector 0x40) and out (0x41), once it sets them
 	.equ GAME41,   40
 	.equ CALLS,    44	! times the agent was entered: tells the MCU side the hook is alive without a snapshot
+	.equ HOOK_ON,  48	! the MCU side has something of its own to run in here (the pop-up painter, ss-popup):
+	.equ HOOK,     52	! its address goes in first and HOOK_ON after
 	.equ SETUINT,  0x06000300	! BIOS pointer: void SYS_SETUINT(vector, handler)
 	.ifndef THROUGH		! the self-test runs without the mirror (qemu user mode has no such thing)
 	.equ THROUGH,  0x20000000
@@ -133,7 +135,16 @@ agent:				! keeps r0-r7: the stock hook goes straight back into the BIOS dispatc
 	mov.l	@(CALLS, r1), r0
 	add	#1, r0
 	mov.l	r0, @(CALLS, r1)
-	mov.l	@(REQ, r1), r2
+	mov.l	@(HOOK_ON, r1), r0	! 0 or 1: the two halves the bus carries differ in one only, so it is never read
+	tst	r0, r0			! half written (an address would be). The hook may use r0-r3 and keeps the rest;
+	bt	5f			! nested interrupts enter it again, that is its own business.
+	sts.l	pr, @-r15
+	mov.l	@(HOOK, r1), r0
+	jsr	@r0
+	nop
+	lds.l	@r15+, pr
+	mov.l	.ctl, r1
+5:	mov.l	@(REQ, r1), r2
 	mov.l	@(DONE, r1), r3
 	cmp/eq	r2, r3
 	bt	9f
@@ -191,7 +202,7 @@ agent:				! keeps r0-r7: the stock hook goes straight back into the BIOS dispatc
 
 	.org 0x400
 ctl:	.ascii "SLAG"
-	.long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	.long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	.org 0x1000
 list:	.long 0, 0		! (address, length) pairs, up to 0x1000 bytes of them
 	.org 0x2000
