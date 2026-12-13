@@ -96,6 +96,36 @@ bool cart_net(uint8_t lines, const uint8_t *out, size_t n, size_t &taken, uint8_
     return until(PROMPT, nullptr, 1000) && ok;
 }
 
+// Write a whole file of the SD card (fw-link: fput), its bytes asked from source a piece at a time. The monitor
+// truncates the file when it opens it: a transfer that dies half way leaves a short file, so keep a copy of
+// anything that matters before writing over it. False when the card refused, source gave up, or what landed
+// is not what was sent (CRC-32).
+bool cart_store(const String &path, uint32_t length, bool (*source)(uint8_t *, uint32_t, void *), void *ctx) {
+    static uint8_t chunk[1024];
+    String line = "fput " + String(length, HEX) + " " + path + "\r", answer;
+    if (!put((const uint8_t *)line.c_str(), line.length())) return false;
+    for (String seen; seen.indexOf("FPUT\n") < 0;) {  // "FPUT\n" and we send; a prompt first means it refused
+        uint8_t c;
+        if (!get(&c, 1, 3000)) return false;
+        seen += (char)c;
+        if (seen.endsWith(PROMPT)) return false;
+    }
+    uint32_t crc = 0xFFFFFFFF;
+    for (uint32_t left = length; left;) {
+        uint32_t k = left < sizeof chunk ? left : sizeof chunk;
+        if (!source(chunk, k, ctx)) return until(PROMPT, nullptr, 5000), false;  // the monitor gives up after 3 s of silence
+        for (uint32_t i = 0; i < k; i++) {
+            crc ^= chunk[i];
+            for (int bit = 0; bit < 8; bit++) crc = crc >> 1 ^ (0xEDB88320 & -(crc & 1));
+        }
+        if (!put(chunk, k)) return false;
+        left -= k;
+    }
+    char want[32];
+    snprintf(want, sizeof want, "crc %08lx err 0", (unsigned long)~crc);
+    return until(PROMPT, &answer, 30000) && answer.indexOf(want) >= 0;
+}
+
 // A whole file of the SD card, handed to sink a piece at a time. False when there is no such file or sink gave up.
 bool cart_file(const String &path, bool (*sink)(const uint8_t *, uint32_t, void *), void *ctx, uint32_t &bytes) {
     static uint8_t chunk[1024];
