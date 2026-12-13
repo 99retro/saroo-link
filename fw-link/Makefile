@@ -32,7 +32,12 @@ build/agent_blob.h: ../ss-agent/build/agent.bin
 	@mkdir -p build
 	head -c 1088 $< | xxd -i -n agent_blob > $@
 
-build/mculink.elf: $(SRC) $(COM)/tusb_config.h $(COM)/monitor.h link.ld build/agent_blob.h
+# control.S's code (up to its buttons word at 0x100).
+build/control_blob.h: ../ss-agent/build/control.bin
+	@mkdir -p build
+	head -c 256 $< | xxd -i -n control_blob > $@
+
+build/mculink.elf: $(SRC) $(COM)/tusb_config.h $(COM)/monitor.h link.ld build/agent_blob.h build/control_blob.h
 	@mkdir -p build
 	$(TC)gcc $(CFLAGS) $(SRC) $(LDFLAGS) -o $@
 

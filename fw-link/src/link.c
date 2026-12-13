@@ -80,6 +80,7 @@ void mon_pump(void) { tud_task(); }
 // agent (ss-agent/agent.S) goes into free SDRAM and one literal of ssfirm's game start is pointed at it. See
 // RE.md section 10. The Saturn and everything it keeps there are big-endian.
 #include "agent_blob.h"
+#include "control_blob.h"
 #define SS(a) ((volatile uint8_t *)(0x61000000 + ((a) & 0xffffff)))  // Saturn 0x02000000 + a
 #define SS_LITERAL  0x02006344  // read_1st's literal with patch_game's address
 #define PATCH_GAME  0x020073cc
@@ -91,6 +92,9 @@ void mon_pump(void) { tud_task(); }
 #define A_ENABLED (AGENT + 0x41c)
 #define A_LIST (AGENT + 0x1000)
 #define A_SNAP (AGENT + 0x2000)
+#define CONTROL     0x02f20000  // ss-agent/control.S: reset and the menu's virtual controller (vpad at +0x40)
+#define PAD_LITERAL 0x0200301c  // conio_getc's literal with pad_read's address
+#define PAD_READ    0x020010e2
 #define MENU_FORMAT 0x02009500  // "MCU:%06x        SS:%06x        FPGA:%02x": the menu's bottom line, printed at menu start
 #define MENU_LINE   0x02011770  // ver_buf: that line as the menu draws it
 static uint32_t injections;
@@ -134,6 +138,11 @@ static void agent_tick(void) {
     if (SS(AGENT)[i] != agent_blob[i]) return;
   put32(SS(SS_LITERAL), AGENT);  // last: until here the Saturn still calls the real patch_game
   injections++;
+  // The menu's virtual controller (the Link's buttons and reset), at the same moment and for the same reason.
+  for (uint32_t i = 0; i < sizeof control_blob; i++) SS(CONTROL)[i] = control_blob[i];
+  for (uint32_t i = 0; i < sizeof control_blob; i++)
+    if (SS(CONTROL)[i] != control_blob[i]) return;
+  if (be32(SS(PAD_LITERAL)) == PAD_READ) put32(SS(PAD_LITERAL), CONTROL + 0x40);
 }
 
 // snap <len> [ms]: one snapshot of the list at A_LIST, answered like dump. "DUMP 0" when the Saturn did not answer
