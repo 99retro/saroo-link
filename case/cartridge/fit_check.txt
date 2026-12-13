@@ -1,0 +1,22 @@
+outer size        112.8 x 80.0 x 16.8 mm (official shell 113.0 x 80.0 x 17.0)
+board             103.0 x 75.0 x 1.6; finger edge at y=0.7, top edge at y=75.70 (2.30 to the top wall); side gap 2.90
+PCB in thickness  bottom face z=7.60, top face z=9.20; room behind 5.60 (tallest 3.0), over the strips 2.60; room in front 5.60 (tallest 3.0)
+console keying    strips 11.0 wide, 3.0 deep, 54.0 long on the back face; mouth 87.6 x 12.80 x 11.0 deep; PCB tongue 75.4 wide, fingers 10.3 mm exposed
+micro-USB opening y 53.10..65.60 (12.5), z 2.30..10.30 (8.0), on the +x side (right, seen from the front); receptacle centre y=59.35 z=6.30; its face 4.29 mm inside the outer wall
+  vs the console  lower edge of the opening is -0.90 mm from the estimated console surface (y=54.0); a 10.8 mm plug: -0.05 mm
+microSD slot      x 7.10..23.10 (16.0), z 4.70..7.60, top edge; card end 1.45 mm inside the edge, scoop 9.0 radius, 5 deep
+front face holes  reset S1 dia 3.2 at (19.62, 66.74); LEDs D2+D3 slot at (-0.25, 66.70), D1 dia 2.2 at (33.08, 58.54)
+screws            4 x M3 x 10 from the back at x=+-50.0 y=6.5 and x=+-51.90 y=45.20; head seat z=5.4, pilot dia 2.7 to z=15.6 (6.2 mm of thread in the notch bosses)
+PCB located by    2 lugs in the side notches, 0.3 clearance per side; held between back ledges (z=7.60) and front ribs (0.15 above the top face)
+mesh back   volume  23.303 cm3  non-manifold edges 0  bbox [(-56.4, 56.4), (0.0, 80.0), (0.0, 9.2)]
+mesh front  volume  25.394 cm3  non-manifold edges 0  bbox [(-56.4, 56.4), (0.0, 80.0), (6.4, 16.8)]
+mesh board  volume  15.241 cm3  non-manifold edges 0  bbox [(-51.5, 52.11), (0.7, 75.7), (4.6, 12.2)]
+mesh card   volume   0.161 cm3  non-manifold edges 0  bbox [(9.6, 20.6), (63.9, 78.55), (6.1, 7.1)]
+mesh plug   volume   1.271 cm3  non-manifold edges 0  bbox [(47.0, 70.4), (53.95, 64.75), (3.1, 9.5)]
+overlap back/front  0.2368 mm3
+overlap back/board  0.0000 mm3
+overlap front/board  0.0000 mm3
+overlap back/card   0.0000 mm3
+overlap front/card   0.0000 mm3
+overlap back/plug   0.0000 mm3
+overlap front/plug   0.0000 mm3
