@@ -14,6 +14,14 @@
 ! poke (+0x080): run through the agent's hook in a game, like reset. Each call it copies the long at peek_at to
 !   peek_val, and while poke_left counts down it writes the byte poke_value at poke_at: a button held in the
 !   game's own controller variable (the game reads the pad in its interrupt, the hook runs right after it).
+!
+! plong (+0x0B0): run through the agent's hook like poke: writes the long plong_val at plong_at once, from the
+!   SH-2 itself (its cache sees the change) and in one go. For a game's literal, such as the one below.
+!
+! gpad (+0x0C8): a game's controller, with the Link's buttons in it. Daytona USA reads its pad by calling SGL's
+!   getter (0x06039808) through a literal (0x06005224); plong points that literal here. gpad calls the getter
+!   (its address in gpad_real), then clears in the reading it returns (active low) the bits set in `buttons`:
+!   the same bits as the menu's (both are the SMPC's own: START 0x0800, A 0x0400, DOWN 0x2000...).
 	.equ SF,     0x20100063
 	.equ COMREG, 0x2010001f
 	.equ SYSRES, 0x0d
@@ -23,7 +31,7 @@
 	.endif
 
 	.section .text
-	.global reset, vpad, poke, buttons, calls, poke_at, poke_value, poke_left, peek_at, peek_val
+	.global reset, vpad, poke, plong, gpad, gpad_real, plong_at, plong_val, buttons, calls, poke_at, poke_value, poke_left, peek_at, peek_val
 reset:				! r0-r3 only (the agent's hook contract); never returns
 	mov	#0, r0		! both ways in are taken back first, or the Saturn would come back to another reset
 	mov.l	.hook_on, r1
@@ -92,6 +100,47 @@ poke:				! r0-r3 only
 	.balign 4
 .pk:		.long poke_at + THROUGH
 
+	.org 0xb0
+plong:				! r0-r3 only
+	mov.l	.pl, r1
+	mov.l	@r1, r2
+	tst	r2, r2
+	bt	9f
+	mov.l	@(4, r1), r0
+	mov.l	r0, @r2
+	mov	#0, r0
+	mov.l	r0, @r1
+9:	rts
+	nop
+	.balign 4
+.pl:		.long plong_at + THROUGH
+
+gpad:				! a C function to its caller: r4 = where the getter puts the reading's address
+	sts.l	pr, @-r15
+	mov.l	r4, @-r15
+	mov.l	.greal, r0
+	mov.l	@r0, r0
+	jsr	@r0
+	nop
+	mov.l	@r15+, r4
+	lds.l	@r15+, pr
+	tst	r0, r0		! 0: no reading this call, *r4 not written
+	bt	9f
+	mov.l	@r4, r1
+	tst	r1, r1
+	bt	9f
+	mov.l	.gbut, r2
+	mov.l	@r2, r2
+	not	r2, r2
+	mov.w	@r1, r3
+	and	r2, r3
+	mov.w	r3, @r1
+9:	rts
+	nop
+	.balign 4
+.greal:		.long gpad_real + THROUGH
+.gbut:		.long buttons + THROUGH
+
 	.org 0x100
 buttons:	.long 0
 calls:		.long 0
@@ -100,3 +149,6 @@ poke_value:	.long 0
 poke_left:	.long 0
 peek_at:	.long 0
 peek_val:	.long 0
+gpad_real:	.long 0
+plong_at:	.long 0
+plong_val:	.long 0

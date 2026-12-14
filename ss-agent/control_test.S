@@ -45,6 +45,17 @@
 8:
 	.endm
 
+	.macro callf f
+	mov.l	9f, r0
+	jsr	@r0
+	nop
+	bra	8f
+	nop
+	.balign 4
+9:	.long	\f
+8:
+	.endm
+
 	.section .pad, "ax"
 	nop			! the section starts at 0x020010E0, pad_read 2 further
 	mov.l	1f, r0		! returns the word at `reading`
@@ -86,6 +97,35 @@ _start:
 	put	target, 0
 	callp
 	expect	10, target, 0
+	put	plong_at, target	! plong: the long, once
+	put	plong_val, 0x02f200c8
+	callf	plong
+	expect	11, target, 0x02f200c8
+	expect	12, plong_at, 0
+	put	target, 0
+	callf	plong
+	expect	13, target, 0
+	put	gpad_real, getter	! gpad: the game's getter, with the Link's START cleared in its reading
+	put	reading2, 0x0000ffff
+	put	buttons, 0x00000800
+	mov.l	3f, r4
+	callf	gpad
+	bra	4f
+	nop
+	.balign 4
+3:	.long	out
+4:	expect	14, reading2, 0x0000f7ff
+	expect	15, out, reading2 + 2
+	put	getter_ret, 0		! no reading: nothing touched
+	put	reading2, 0x0000ffff
+	put	out, 0
+	mov.l	5f, r4
+	bra	6f
+	nop
+	.balign 4
+5:	.long	out
+6:	callf	gpad
+	expect	16, reading2, 0x0000ffff
 	mov	#0, r4			! pass (reset never returns: not run here)
 	mov	#1, r3
 	trapa	#0x11
@@ -96,3 +136,20 @@ reading:	.long 0
 got:		.long 0
 target:		.long 0
 watched:	.long 0x12345678
+reading2:	.long 0			! the getter's reading: a halfword (the long's top half here, big-endian)
+out:		.long 0
+getter_ret:	.long 1
+
+	.section .test, "ax"
+getter:				! fake SGL getter: *r4 = &reading2, returns getter_ret
+	mov.l	1f, r0
+	mov.l	@r0, r0
+	tst	r0, r0
+	bt	2f
+	mov.l	3f, r1
+	mov.l	r1, @r4
+2:	rts
+	nop
+	.balign 4
+1:	.long	getter_ret
+3:	.long	reading2 + 2

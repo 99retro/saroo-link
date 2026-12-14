@@ -92,8 +92,15 @@ _start:
 	put	list+16, 0
 	put	list+20, 0
 	put	ctl+REQ, 1
-	irq
-	expect	1, ctl+DONE, 1
+	irq	1			! main code stopped with T set: deferred hands it back set
+	movt	r5
+	mov	#1, r0
+	cmp/eq	r0, r5
+	bt	1f
+	mov	#57, r4
+	mov	#1, r3
+	trapa	#0x11
+1:	expect	1, ctl+DONE, 1
 	expect	2, ctl+BUSY, 0
 	expect	3, ctl+COPIES, 1
 	expect	4, snap, 0x11223344
@@ -107,7 +114,14 @@ _start:
 	irq
 	expect	7, ctl+DONE, 1
 	put	pend+8, 500		! one gone for 500 calls keeps its place, but no longer holds the work back
-	irq
+	irq				! (T clear: deferred hands it back clear)
+	movt	r5
+	tst	r5, r5
+	bt	1f
+	mov	#58, r4
+	mov	#1, r3
+	trapa	#0x11
+1:
 	expect	8, ctl+DONE, 2
 	expect	9, ctl+COPIES, 2
 	expect	56, pend, 1
@@ -347,7 +361,9 @@ old_handler:
 	nop
 	lds.l	@r15+, pr
 	add	#28, r15
-	mov.l	@r15+, r0	! the dispatcher's rte, emulated
+	mov.l	@r15+, r0	! the dispatcher's rte, emulated (T from the frame's SR)
+	mov.l	@r15, r1
+	shlr	r1
 	jmp	@r0
 	add	#4, r15
 	nop

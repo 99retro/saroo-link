@@ -226,6 +226,12 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 deferred:			! in the code the interrupt stopped, at its level, every interrupt free to come in
 	add	#-8, r15	! room for our own rte: PC, SR
 	mov.l	r0, @-r15
+	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr and rte trap: T only
+	movt	r0
+	.else
+	stc	sr, r0		! the stopped code's SR, before anything here touches T (14/12/2026: it was taken
+	.endif			! after the table search's cmp/dt, so the game came back with its T bit changed,
+	mov.l	r0, @(8, r15)	! between a compare and its branch, and Daytona's demo froze under frequent deferrals)
 	mov.l	r1, @-r15
 	mov.l	r2, @-r15
 	mov.l	r3, @-r15
@@ -250,12 +256,6 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 	mov.l	r0, @(36, r15)	! our rte goes to the PC this deferral replaced
 	mov	#0, r0
 	mov.l	r0, @r4		! the place is free again
-	.ifdef FAKE_SR		! the self-test runs in user mode, where stc sr and rte trap
-	mov	#0, r0
-	.else
-	stc	sr, r0		! the stopped code's SR, as the last rte gave it back
-	.endif
-	mov.l	r0, @(40, r15)
 	mov.l	.ctl, r1
 	mov.l	@(RUNNING, r1), r0	! work already running below us (we stopped it): leave it to finish
 	tst	r0, r0
@@ -310,7 +310,11 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 	mov.l	@r15+, r1
 	mov.l	@r15+, r0
 	.ifdef FAKE_SR
-	lds.l	@r15+, pr
+	lds.l	@r15+, pr	! the frame's PC
+	mov.l	r0, @-r15	! (in its place now)
+	mov.l	@(4, r15), r0
+	shlr	r0		! T from the frame's SR, as rte would
+	mov.l	@r15+, r0
 	rts
 	add	#4, r15
 	.else

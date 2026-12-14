@@ -15,6 +15,9 @@
 static const uint32_t CONTROL_MCU = 0x61F20000, CONTROL_SS = 0x02F20000, VPAD = CONTROL_SS + 0x40, BUTTONS = CONTROL_MCU + 0x100, VCALLS = CONTROL_MCU + 0x104;
 static const uint32_t POKE = CONTROL_SS + 0x80, POKE_AT = CONTROL_MCU + 0x108, PEEK_AT = CONTROL_MCU + 0x114, PEEK_VAL = CONTROL_MCU + 0x118;
 static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
+static const uint32_t PLONG = CONTROL_SS + 0xB0, GPAD = CONTROL_SS + 0xC8, GPAD_REAL = CONTROL_MCU + 0x11C, PLONG_AT = CONTROL_MCU + 0x120;
+// Daytona USA reads its pad through SGL's getter, called by way of this literal; control's gpad stands in for it.
+static const uint32_t GAME_PAD_LITERAL = 0x06005224, GAME_PAD_GETTER = 0x06039808;
 static const uint32_t AGENT_RUNNING = 0x61F00438, AGENT_ENDS = 0x61F0044C, AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
 static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
 // ssfirm v0.9's menus in the SDRAM (MENU_DESC: num +0, current +4, handle +0x4CC). The SH-2's cache writes
@@ -131,6 +134,36 @@ static bool poke(const char *arg) {
     wr32(AGENT_HOOK_ON, 0);
     logf("saturn: poke %08lx=%02lx x%lu: %08lx was %08lx, now %08lx%s", at, value, calls, peek, (unsigned long)before, (unsigned long)after, ok && !left ? "" : " (not done)");
     return ok && !left;
+}
+
+// Runs control's routine at `hook` in the game (the agent's hook) until the word at `flag` reads 0.
+static bool hook_until(uint32_t hook, uint32_t flag) {
+    uint32_t left = 1;
+    bool ok = wr32(AGENT_HOOK, hook) && wr32(AGENT_HOOK_ON, 1);
+    for (uint32_t t = millis(); ok && left && millis() - t < 5000; delay(20)) ok = rd32(flag, left);
+    wr32(AGENT_HOOK_ON, 0);
+    return ok && !left;
+}
+
+// The long at a game's address, read by the SH-2 itself (control's poke, nothing written).
+static bool peek(uint32_t at, uint32_t &v) {
+    const uint32_t none = 0xA5A5A5A5;
+    bool ok = wr32(POKE_AT + 8, 0) && wr32(PEEK_AT, at) && wr32(PEEK_VAL, none) && wr32(AGENT_HOOK, POKE) && wr32(AGENT_HOOK_ON, 1);
+    v = none;
+    for (uint32_t t = millis(); ok && v == none && millis() - t < 3000; delay(20)) ok = rd32(PEEK_VAL, v);
+    wr32(AGENT_HOOK_ON, 0);
+    return ok && v != none;
+}
+
+// The game's controller pointed at control's gpad, so `buttons` reaches it (only Daytona USA's is known).
+static bool game_pad() {
+    uint32_t lit;
+    if (!peek(GAME_PAD_LITERAL, lit)) return logf("saturn: the game does not answer"), false;
+    if (lit == GPAD) return true;
+    if (lit != GAME_PAD_GETTER) return logf("saturn: this game's controller is not one the Link knows"), false;
+    bool ok = wr32(GPAD_REAL, GAME_PAD_GETTER) && wr32(PLONG_AT + 4, GPAD) && wr32(PLONG_AT, GAME_PAD_LITERAL) && hook_until(PLONG, PLONG_AT);
+    logf("saturn: the game's controller %s", ok ? "takes the Link's buttons" : "could not be pointed at the Link");
+    return ok;
 }
 
 static bool press(uint32_t bits) {
@@ -289,7 +322,7 @@ static void saturn_task(void *) {
         } else if (!strcmp(job.action, "poke")) {
             poke(job.arg);
         } else if (!strcmp(job.action, "press")) {
-            place() && press(strtoul(job.arg, nullptr, 0) & 0xFFFF);
+            place() && (!moving(AGENT_CALLS) || game_pad()) && press(strtoul(job.arg, nullptr, 0) & 0xFFFF);
         }
     }
 }
