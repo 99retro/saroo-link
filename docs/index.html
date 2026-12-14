@@ -30,13 +30,14 @@
 //   "part"   partly checked              some of it seen on a console; the feature's "how" line says what is missing
 //   "built"  built, not on a console yet written and tested on a computer or in simulation only
 //   "wip"    in progress                 being written
-// When one changes, change its "how" line too (key NAME_n, here and in lang/pt.json). State of 13 December 2026.
+// When one changes, change its "how" line too (key NAME_n, here and in lang/pt.json). State of 14 December 2026.
 var STATUS={
   agent:   "ok",    // the agent in the Saturn, fed by the SAROO: Daytona USA and KOF '97 run with it
   ra:      "part",  // an unlock reached the site with a computer on the cable; the board logs in and tracks; no unlock by the board yet
   games:   "ok",    // the board listed the card and asked RetroAchievements (35 folders, 23 known, 19 with achievements)
   tv:      "part",  // the address on the SAROO menu's bottom line: seen on the TV, written from a computer
-  popup:   "part",  // the board writes the painter and the picture into the Saturn's memory and reads them back; not seen on a TV
+  popup:   "ok",    // seen on the TV over a Daytona USA race (14/12), fired from the page with a real achievement's text and badge
+  remote:  "ok",    // reset, a game by name, buttons: Daytona USA opened and its menus gone through into a race by the Link alone (14/12)
   web:     "ok",    // the Link's page, served by the board on a home network
   files:   "part",  // list/up/down/delete, saroocfg.txt and the background round trip on the real card; new background not seen on the TV
   mqtt:    "built", // MQTT / Home Assistant: messages checked on a computer, no broker seen from the board
@@ -79,7 +80,7 @@ var STATUS={
     <p class="lede" data-i="lede">SAROO Link is a small ESP32-S3 board on the micro-USB port of a SAROO, the cartridge that loads Sega Saturn games from an SD card. While you play it reads the game's memory through the cartridge, checks RetroAchievements and shows the console on a page on your phone: what is running, the games on the card, your saves. Nothing is soldered, the game images are not touched, and the SAROO keeps its firmware and its FPGA: one more file on the SD card and a 132-byte hook, undone by copying the original file back.</p>
     <div class="strip">
       <!-- STATUS: dated sentence (key "strip" in lang/pt.json) -->
-      <p data-i="strip">Days old and experimental. On 13 December 2026 the first achievement was earned on a real Saturn, with a computer on the cable where the board goes; the board has since taken that place and follows the game, and its own first unlock is still to come. Every feature on this page carries a mark that says how far it was checked.</p>
+      <p data-i="strip">Days old and experimental. On 13 December 2026 the first achievement was earned on a real Saturn, with a computer on the cable where the board goes; the board has since taken that place and follows the game, and its own first unlock is still to come. On 14 December the unlock notice was seen on the TV over a race, and the board opened the game and drove its menus by itself. Every feature on this page carries a mark that says how far it was checked.</p>
       <a class="btn" href="#status" data-i="strip_b"><i aria-hidden="true">A</i>What the marks mean</a>
     </div>
   </section>
@@ -117,7 +118,7 @@ var STATUS={
       <small class="how" data-i="tv_n">Seen on the TV with a text written from a computer on the cable. The menu draws that line only on its first screen, and moving the cursor clears it.</small></li>
     <li class="row"><b data-i="popup">An unlock on the TV, over the game</b><span class="v st" data-st="popup"></span>
       <small data-i="popup_s">A notice drawn over the running game when an achievement unlocks, as PS1 Link does on a PlayStation.</small>
-      <small class="how" data-i="popup_n">Written, and tested on a simulated SH-2. On the real console the board writes the notice's painter and picture into the Saturn's memory and reads them back; nobody has seen it on a TV yet.</small></li>
+      <small class="how" data-i="popup_n">Seen on the TV over a Daytona USA race (14 December 2026): the badge in 16 colours, the headline, the name and the description, in a navy box with a gold frame over the game's HUD. It was fired from the page with a real achievement's text and badge; an unlock by the board calls the same code.</small></li>
   </ul>
 </section>
 
@@ -149,6 +150,9 @@ var STATUS={
     <li class="row"><b data-i="ota">Updates over Wi-Fi</b><span class="v st" data-st="ota"></span>
       <small data-i="ota_s">A new firmware for the board goes over the network, from PlatformIO.</small>
       <small class="how" data-i="ota_n">Done many times, about 50 seconds each, with the SAROO on the cable in a powered Saturn.</small></li>
+    <li class="row"><b data-i="remote">The console from your phone</b><span class="v st" data-st="remote"></span>
+      <small data-i="remote_s">With nobody at the Saturn: reset it, open a game by name from the SAROO's list, press the pad's buttons in the menu and in the game.</small>
+      <small class="how" data-i="remote_n">On 14 December 2026 the board reset the Saturn, opened Daytona USA and went through its menus into a race by itself. A game that freezes with its interrupts off cannot be reached from the cartridge: it needs the console's RESET button, and then the Link opens the last game again.</small></li>
   </ul>
 </section>
 
@@ -265,7 +269,7 @@ python3 tools/saroo.py patch mcuapp.orig.bin mcuapp.bin   # the original + the h
 <section class="panel" id="status">
   <h2><i style="background-image:var(--px-system)"></i><span data-i="status_h">Status and limits</span></h2>
   <!-- STATUS: dated sentence (key "status_flag" in lang/pt.json) -->
-  <p class="flag" data-i="status_flag">SAROO Link is days old. Read this before you build one. This page says what was true on 13 December 2026.</p>
+  <p class="flag" data-i="status_flag">SAROO Link is days old. Read this before you build one. This page says what was true on 14 December 2026.</p>
   <h3 data-i="marks_h">The four marks</h3>
   <ul class="list two">
     <li class="row"><b><i class="lamp ok"></i><span data-i="st_ok_b">Checked on a console</span></b><small data-i="st_ok_s">Seen working with the cartridge in a powered Saturn. The line under the feature says with what.</small></li>
@@ -288,6 +292,8 @@ python3 tools/saroo.py patch mcuapp.orig.bin mcuapp.bin   # the original + the h
       <small data-i="l5s">The agent lives in a part of the cartridge's memory that the SAROO's firmware leaves free. Whether the games that use the cartridge as extra RAM leave it alone has not been checked.</small></li>
     <li class="row"><b data-i="l6">Power on the cable</b><span class="v" data-i="l6v">[pad open]</span>
       <small data-i="l6s">The 5 V of the SAROO's micro-USB is the cartridge's 5 V. Only a board with the USB-OTG pad open belongs on that cable while the cartridge is in a console.</small></li>
+    <li class="row"><b data-i="l9">A game that freezes</b><span class="v" data-i="l9v">[RESET button]</span>
+      <small data-i="l9s">A game frozen with its interrupts off is out of the cartridge's reach. Press the Saturn's RESET button; the Link sees the menu come back and opens the last game again.</small></li>
     <li class="row"><b data-i="l7">Security</b><span class="v" data-i="l7v">[home network]</span>
       <small data-i="l7s">The Link's page has no password and HTTP is not encrypted. Keep it on a network you trust.</small></li>
     <li class="row"><b>Wi-Fi</b><span class="v" data-i="l8v">[2.4 GHz only]</span></li>
