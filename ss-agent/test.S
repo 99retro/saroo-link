@@ -284,11 +284,25 @@ _start:
 	expect	54, ctl+64, 7
 	irq				! the next one, over main code, does it
 	expect	55, ctl+DONE, 9
+	put	ctl+REQ, 10		! an old place left with this very stack (its frame never came back): taken over,
+	put	ctl+44, 1000		! not left for deferred to find first and go back to its old PC
+	put	pend+4, stale_pc
+	put	pend+8, 1
+	li	pend, r1
+	mov.l	r15, @r1
+	irq
+	expect	64, ctl+DONE, 10
+	expect	65, pend, 0
+	expect	66, pend+12, 0
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11
 	.balign 4
 
+stale_pc:
+	mov	#67, r4
+	mov	#1, r3
+	trapa	#0x11
 hook:
 	mov.l	1f, r1
 	mov.l	@r1, r0

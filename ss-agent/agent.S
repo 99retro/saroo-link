@@ -190,7 +190,11 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	bf	6f
 	bra	6f
 	mov	r4, r6
-5:	mov.l	@(8, r4), r7
+5:	mov	r2, r7
+	add	#8, r7
+	cmp/eq	r0, r7			! one for this same stack: its frame is gone (ours is where it was). Kept, deferred
+	bt	7f			! would find it first and go back to its old PC (14/12/2026: Daytona froze so)
+	mov.l	@(8, r4), r7
 	mov	r3, r0
 	sub	r7, r0
 	mov.w	.stale, r7
@@ -201,7 +205,10 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	bf	4b
 	tst	r6, r6
 	bt	8f			! all places taken
-	mov	r2, r0
+	bra	0f
+	nop
+7:	mov	r4, r6
+0:	mov	r2, r0
 	add	#8, r0
 	mov.l	r0, @r6			! the stack deferred will start on: how it finds its own PC
 	mov.l	@r2, r0
