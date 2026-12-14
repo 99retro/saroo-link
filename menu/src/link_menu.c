@@ -1,0 +1,610 @@
+// The SAROO Link's menu, built into the SAROO's own (tpunix/SAROO Firm_Saturn, fetched and patched by
+// menu/Makefile; none of its code is kept here). What it adds:
+//   - the SAROO's lists (main menu, categories, games) drawn in the Link's look (menu/ui), with the game's cover
+//     and its RetroAchievements beside the list;
+//   - the Link's screens behind START: status and a QR of the web page, Wi-Fi (scan, password on the TV),
+//     RetroAchievements (login on the TV, logout), the card's saves (copied to the Link);
+//   - what the Link used to patch into ssfirm v0.9 behind its back, done here instead: the agent at game start
+//     (RetroAchievements, pop-ups), the Link's buttons and reset in the menu (control.S's place), a game started
+//     by name from the web page.
+// The Link talks to it through the mailbox in link_mail.h.
+#include "main.h"
+#include "vdp2.h"
+#include "smpc.h"
+#include "ui.h"
+#include "link_mail.h"
+#include "agent_blob.h"
+#include "control_blob.h"
+
+extern MENU_DESC main_menu, sel_menu, category_menu;
+extern int sel_mode, page, total_page;
+extern int CHEAT_ADDRES;
+void RUN_CHEAT(void);
+void CHEAT_patch(void);
+void patch_game(char *id);
+u8 *find_font(int ucs);
+int pad_read_raw(void);
+int bios_cd_cmd(int type);
+void lang_next(void);
+extern char *menu_str[], *update_str;
+extern int menu_str_nr, update_index;
+
+// The SAROO's languages, in its lang_id order (language.c's lang_list), each named in itself.
+static const char *const lang_names[] = {"简体中文", "English", "Português (Brasil)", "日本語", "Français", "Русский", "繁體中文",
+                                         "Deutsch", "Español", "Italiano", "Polski", "Svenska", "Ελληνικά", "Română"};
+#define LANGS ((int)(sizeof lang_names / sizeof *lang_names))
+
+static struct mail *const mb = (struct mail *)MAIL_SS;
+#define RD(f) (*(volatile uint32_t *)&mb->f)
+#define WR(f, v) (*(volatile uint32_t *)&mb->f = (v))
+
+// ss-agent's blocks, at the addresses the Link's tools know them by (read through the cache: | 0x20000000)
+#define AGENT 0x02F00000
+#define AGENT_ENABLED (*(volatile u32 *)0x22F0041C)
+#define CONTROL ((volatile u32 *)0x22F20000)
+#define BUTTONS CONTROL[0x100 / 4]
+#define VCALLS CONTROL[0x104 / 4]
+
+static struct ui_state st;
+static int screen = -1;     // on the TV: UI_LIST or UI_GAMES (a menu), or one of the Link's screens
+static MENU_DESC *shown;    // the menu on the TV
+static int first;           // the menu's first row on the TV (a list longer than the screen)
+static char title[64], status[64], ack[64];
+static int inited, agent_ok, alive;
+static u32 last_beat, quiet = 1000, every, last_sum, pending, pending_for;
+static int saved_lang, built_lang;  // the lang_id on the card, the one main_menu's texts are in
+
+#define T(en, pt) (st.lang ? (pt) : (en))
+
+static void copy(char *d, const char *s, int n)
+{
+	while (--n > 0 && *s) *d++ = *s++;
+	*d = 0;
+}
+
+static int len(const char *s)
+{
+	int n = 0;
+	while (s[n]) n++;
+	return n;
+}
+
+// ---------------------------------------------------------------- the Saturn side of the Link
+
+// ss-agent's blob was made for ssfirm v0.9's addresses: those four literals become this menu's.
+static int put_agent(void)
+{
+	static const u32 v09[4] = {0x020073cc, 0x020065d8, 0x0201731c, 0x020065c4};
+	const u32 ours[4] = {(u32)patch_game, (u32)CHEAT_patch, (u32)&CHEAT_ADDRES, (u32)RUN_CHEAT + 0x1c};
+	volatile u32 *dst = (volatile u32 *)(AGENT | 0x20000000);
+	int hits = 0;
+	for (unsigned i = 0; i < sizeof agent_blob; i += 4) {
+		u32 w = agent_blob[i] << 24 | agent_blob[i + 1] << 16 | agent_blob[i + 2] << 8 | agent_blob[i + 3];
+		for (int k = 0; k < 4; k++)
+			if (w == v09[k]) w = ours[k], hits++;
+		dst[i / 4] = w;
+	}
+	dst[0x1000 / 4] = dst[0x1004 / 4] = 0;  // the watch list: empty
+	AGENT_ENABLED = 0;
+	// The agent finds its way back by RUN_CHEAT's frame: pr pushed first, the call to it at +0x18 (built the
+	// same as v0.9's by this compiler; menu/Makefile checks it too).
+	const u16 *rc = (const u16 *)RUN_CHEAT;
+	return hits == 4 && rc[0] == 0x4f22 && (rc[0x18 / 2] & 0xf0ff) == 0x400b;
+}
+
+static void link_init(void)
+{
+	volatile u32 *cram = (volatile u32 *)VDP2_CRAM;
+	for (unsigned i = 0; i < sizeof ui_palette / sizeof *ui_palette; i++) cram[i] = ui_palette[i];
+	ui_fb = (u8 *)VDP2_VRAM;
+	ui_pitch = 512;
+	if (RD(magic) != MAIL_MAGIC) memset(mb, 0, sizeof *mb);  // power on: whatever the SDRAM held
+	WR(frames, 0);
+	WR(cmd_done, RD(cmd_seq));  // nothing asked before this boot is done now
+	WR(screen, SCREEN_MENU);
+	WR(magic, MAIL_MAGIC);
+	for (unsigned i = 0; i < sizeof control_blob; i += 4)
+		CONTROL[i / 4] = control_blob[i] << 24 | control_blob[i + 1] << 16 | control_blob[i + 2] << 8 | control_blob[i + 3];
+	for (int i = 0x100; i < 0x140; i += 4) CONTROL[i / 4] = 0;
+	agent_ok = put_agent();
+	saved_lang = built_lang = lang_id;  // the SAROO read it from the card at power on
+	inited = 1;
+}
+
+// The SAROO's pad, and the Link's buttons on top (control.S's vpad, the same words): bit 31 resets.
+int pad_read(void)
+{
+	int bits = pad_read_raw();
+	if (!inited) return bits;
+	VCALLS = VCALLS + 1;  // the Link sees the menu alive
+	if (bits == -1) return -1;
+	u32 b = BUTTONS;
+	if (b & 0x80000000) {
+		BUTTONS = 0;
+		while (SF & 1);
+		SF = 1;
+		COMREG = 0x0d;  // SYSRES: as the console's reset button
+		while (1);
+	}
+	return bits | (b & 0xffff);
+}
+
+// read_1st's call: the agent when it is in place (it calls patch_game itself and adds its hook).
+void link_patch_game(char *id)
+{
+	if (!inited || !agent_ok) {
+		patch_game(id);
+		return;
+	}
+	AGENT_ENABLED = alive;           // no Link: the agent is exactly the stock call
+	*(volatile u8 *)0xfffffe92 |= 0x10;  // CCR: purge the cache, the agent was written behind it
+	((void (*)(char *))AGENT)(id);
+}
+
+// The MCU's cover, into the box beside the list (gif_timer, main.c). Covers are 128 wide; taller ones are cut.
+void link_cover(int flag, int *w, int *h, int *x, int *y)
+{
+	if (flag < 3) return;  // the card's background picture: left as it is
+	if (*h > UI_COVER_H) *h = UI_COVER_H;
+	*x = UI_COVER_X + (UI_COVER_W - *w) / 2;
+	*y = UI_COVER_Y + (UI_COVER_H - *h) / 2;
+	int cover = flag == 3;
+	if (cover != st.cover) {
+		st.cover = cover;
+		if (screen == UI_GAMES) ui_draw_rows(UI_GAMES, &st);
+	}
+}
+
+static void cover_below(void)  // the cover's layer back under ours (cover_top in main.c puts it over)
+{
+	vdp2_win0(-1, 0, 0, 0, 0, 0);
+	PRINA = 0x0707;
+}
+
+static void launch(int index)
+{
+	char b[48];
+	copy(status, T("Starting the game...", "Iniciando o jogo..."), sizeof status);
+	st.status = status;
+	if (screen >= 0) ui_draw_footer(&st);
+	SS_ARG = index;
+	SS_CMD = SSCMD_LOADDISC;
+	while (SS_CMD);
+	int r = SS_ARG;
+	if (!r) r = bios_cd_cmd(0);  // returns only when the game did not start
+	snprintf(b, sizeof b, T("Could not start it (%d)", "Não iniciou (%d)"), r);
+	copy(status, b, sizeof status);
+	if (screen >= 0) ui_draw_footer(&st);
+}
+
+// ---------------------------------------------------------------- the mailbox
+
+static int vblank(void)
+{
+	static int was;
+	int now = TVSTAT & 8, edge = now && !was;
+	was = now;
+	return edge;
+}
+
+static int bars(int rssi) { return rssi > -60 ? 4 : rssi > -70 ? 3 : 2; }
+
+static void fill_link(void)
+{
+	st.link = alive;
+	st.lang = lang_id == 2;  // Portuguese (Brazil); everything else gets English
+	st.lang_name = lang_id < LANGS ? lang_names[lang_id] : "?";
+	st.version = st.ssid = st.ip = st.clock = st.ra_user = 0;
+	if (!alive) return;
+	mb->version[15] = mb->ssid[35] = mb->ip[15] = mb->clock[7] = mb->ra_user[31] = 0;
+	u32 f = RD(flags);
+	st.version = mb->version;
+	if (f & FLAG_WIFI) st.ssid = mb->ssid;
+	if (mb->ip[0]) st.ip = mb->ip;
+	if (mb->clock[0]) st.clock = mb->clock;
+	if (f & FLAG_RA) st.ra_user = mb->ra_user;
+	st.rssi = (int)RD(rssi);
+	st.ra_points = RD(ra_points);
+	st.ra_games = RD(ra_games);
+	st.games_total = RD(games_total);
+}
+
+// Once a frame: the menu alive for the Link, the Link alive for the menu, its commands. Every half second: true
+// when what the screens show of the Link changed.
+static int tick(void)
+{
+	WR(frames, RD(frames) + 1);
+	u32 b = RD(beat);
+	if (b != last_beat) last_beat = b, quiet = 0;
+	else if (quiet < 1000) quiet++;
+	alive = quiet < 600;  // the Link looks every quarter second, and beats while it works on a request: 10 s, gone
+	u32 seq = RD(cmd_seq);
+	if (seq != RD(cmd_done)) {
+		u32 cmd = RD(cmd), arg = RD(cmd_arg);
+		WR(cmd_done, seq);
+		if (cmd == CMD_LAUNCH && arg < MAIL_GAMES) launch(arg);
+	}
+	if (pending && RD(ack_seq) == pending) {
+		pending = 0;
+		mb->ack_text[63] = 0;
+		copy(ack, mb->ack_text, sizeof ack);
+		st.status = ack[0] ? ack : 0;
+		return 2;
+	}
+	if (pending && ++pending_for > 60 * 30) {
+		pending = 0;
+		st.status = (char *)T("The Link did not answer.", "O Link não respondeu.");
+		return 2;
+	}
+	if (++every < 30) return 0;
+	every = 0;
+	fill_link();
+	u32 sum = alive + bars(st.rssi) * 7, *p = (u32 *)&mb->flags;
+	for (int i = 0; i < 0x80 / 4; i++)
+		if (i != 1) sum = sum * 31 + p[i];  // all but the signal (it moves all the time; its bars count)
+	if (screen == UI_GAMES)
+		for (int i = 0; i < st.n; i++) sum = sum * 31 + mb->games[page * PAGE_ITEMS + first + i];
+	if (sum == last_sum) return 0;
+	last_sum = sum;
+	return 1;
+}
+
+static void ask(int req, const char *a, const char *b, const char *say)
+{
+	if (!alive) {
+		st.status = (char *)T("The Link is not answering.", "O Link não está respondendo.");
+		return;
+	}
+	copy(mb->req_text[0], a ? a : "", 64);
+	copy(mb->req_text[1], b ? b : "", 64);
+	WR(req, req);
+	WR(req_arg, lang_id);
+	pending = RD(req_seq) + 1;
+	if (!pending) pending = 1;
+	pending_for = 0;
+	WR(req_seq, pending);  // last: the Link reads the rest when this moves
+	copy(status, say, sizeof status);
+	st.status = status;
+}
+
+// ---------------------------------------------------------------- the SAROO's menus, drawn
+
+static int mark(int index, int *achievements)
+{
+	int v = index < MAIL_GAMES && alive ? mb->games[index] : 0;
+	if (achievements) *achievements = v >= 2 ? v - 2 : 0;
+	return v >= 2 ? 2 : v;  // 2 trophy, 1 disc: not on RetroAchievements
+}
+
+static void hint(int i, int button, const char *key, const char *en, const char *pt)
+{
+	st.hints[i].button = button;
+	st.hints[i].key = key;
+	st.hints[i].text = T(en, pt);
+}
+
+static void fill_menu(MENU_DESC *m)
+{
+	int games = screen == UI_GAMES;
+	// "Select game(1/4)": the page goes to the right
+	copy(title, m->title, sizeof title);
+	st.title = title;
+	st.right = 0;
+	for (int i = len(title) - 1; i > 0; i--)
+		if (title[i] == '(' && title[len(title) - 1] == ')') {
+			title[len(title) - 1] = title[i] = 0;
+			st.right = title + i + 1;
+			break;
+		}
+	st.note = m == &main_menu ? m->version : 0;
+	st.icon = games ? S_DISC : m == &main_menu ? S_CART : S_SYSTEM;
+	if (m->current < first) first = m->current;
+	if (m->current >= first + UI_ROWS) first = m->current - UI_ROWS + 1;
+	st.n = m->num - first < UI_ROWS ? m->num - first : UI_ROWS;
+	st.cur = m->current - first;
+	for (int i = 0; i < st.n; i++) {
+		const char *item = m->items[first + i];
+		if (m == &sel_menu) {  // "12: Name": the number goes
+			const char *p = item;
+			while (*p == ' ' || (*p >= '0' && *p <= '9')) p++;
+			if (p[0] == ':' && p[1] == ' ') item = p + 2;
+		}
+		st.items[i] = item;
+		st.marks[i] = games ? mark(page * PAGE_ITEMS + first + i, 0) : 0;
+	}
+	st.achievements = 0;
+	st.serial = 0;
+	if (games && st.n) mark(page * PAGE_ITEMS + m->current, &st.achievements);
+	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
+	if (m == &main_menu) {
+		hint(0, H_A, 0, "Enter", "Entrar");
+		hint(1, H_KEY, "START", "Link", "Link");
+	} else if (games) {
+		hint(0, H_A, 0, "Play", "Jogar");
+		hint(1, H_C, 0, "Back", "Voltar");
+		hint(2, H_KEY, "L R", "Page", "Página");
+		hint(3, H_KEY, "START", "Link", "Link");
+	} else {
+		hint(0, H_A, 0, "Open", "Abrir");
+		hint(1, H_C, 0, "Back", "Voltar");
+		hint(2, H_KEY, "START", "Link", "Link");
+	}
+}
+
+// main_menu's texts in the language now in use (menu_init made them in the one before).
+static void retranslate(void)
+{
+	if (built_lang == lang_id) return;
+	built_lang = lang_id;
+	copy(main_menu.title, TT((char *)"SAROO Boot Menu"), sizeof main_menu.title);
+	for (int i = 0; i < menu_str_nr; i++) copy(main_menu.items[i], TT(menu_str[i]), sizeof main_menu.items[i]);
+	if (main_menu.num > menu_str_nr) copy(main_menu.items[update_index], TT(update_str), sizeof main_menu.items[0]);
+}
+
+// A language chosen in Settings goes to the card, for the next power on.
+static int save_lang(void)
+{
+	if (lang_id == saved_lang || !alive || pending) return 0;
+	saved_lang = lang_id;
+	ask(REQ_LANG, 0, 0, T("Saving the language...", "Salvando o idioma..."));
+	return 1;
+}
+
+void draw_menu_frame(MENU_DESC *m)
+{
+	if (!inited) link_init();
+	if (m == &main_menu) retranslate();
+	else built_lang = -1;  // main_menu is made again (menu_init) or retranslated when it comes back
+	shown = m;
+	screen = m == &sel_menu && sel_mode == 0 ? UI_GAMES : UI_LIST;
+	if (screen != UI_GAMES) cover_below(), st.cover = 0;
+	first = 0;
+	st.status = 0;
+	fill_link();
+	fill_menu(m);
+	ui_draw(screen, &st);
+}
+
+void menu_update(MENU_DESC *m, int new)
+{
+	if (new >= 0) m->current = new;
+	if (m != shown || screen > UI_GAMES) {
+		draw_menu_frame(m);
+		return;
+	}
+	fill_menu(m);
+	ui_draw_rows(screen, &st);
+	if (st.status) {
+		st.status = 0;
+		ui_draw_footer(&st);
+	}
+}
+
+void menu_status(MENU_DESC *m, char *s)
+{
+	if (s && s == m->version) return;  // drawn as the note
+	if (!s && !st.status) return;
+	if (s) copy(status, s, sizeof status);
+	st.status = s ? status : 0;
+	ui_draw_footer(&st);
+}
+
+// Called by menu_run whenever no key is down.
+void menu_timer(MENU_DESC *m)
+{
+	if (!vblank()) return;
+	int changed = tick();
+	if (changed == 2 || save_lang()) ui_draw_footer(&st);
+	if (changed == 1 && m == shown) {
+		ui_draw_header(&st);
+		if (screen == UI_GAMES) fill_menu(m), ui_draw_rows(screen, &st);
+	}
+}
+
+// ---------------------------------------------------------------- the Link's screens
+
+static const int down_to[UI_KEY_COLS] = {0, 0, 0, 1, 1, 1, 2, 2, 3, 3}, up_to[4] = {1, 4, 7, 9};
+
+// Text typed on the TV. True: OK, out holds it. False: C, nothing changed.
+static int keyboard(const char *label, char *out, int max, int secret)
+{
+	char text[64], seen[64];
+	int n = 0;
+	copy(text, out, sizeof text);
+	n = len(text);
+	if (max > (int)sizeof text) max = sizeof text;
+	st.field_label = label;
+	st.field = seen;
+	st.key_row = 1, st.key_col = 0, st.shift = 0;
+	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
+	hint(0, H_A, 0, "Type", "Digitar");
+	hint(1, H_B, 0, "Delete", "Apagar");
+	hint(2, H_C, 0, "Back", "Voltar");
+	hint(3, H_KEY, "START", "OK", "OK");
+	st.status = 0;
+	for (int draw = 2;;) {
+		if (draw) {
+			for (int i = 0; i < n; i++) seen[i] = secret ? '*' : text[i];
+			seen[n] = 0;
+			if (draw == 2) screen = UI_KEYBOARD, ui_draw(UI_KEYBOARD, &st);
+			else ui_draw_rows(UI_KEYBOARD, &st);
+			draw = 0;
+		}
+		u32 c = conio_getc();
+		if (!c) {
+			if (vblank()) tick();
+			continue;
+		}
+		int r = st.key_row, k = st.key_col;
+		if (BUTTON_DOWN(c, PAD_UP)) {
+			if (r == 4) k = up_to[k];
+			r = r ? r - 1 : 4;
+			if (r == 4) k = down_to[k];
+		} else if (BUTTON_DOWN(c, PAD_DOWN)) {
+			if (r == 4) k = up_to[k];
+			r = r == 4 ? 0 : r + 1;
+			if (r == 4) k = down_to[k];
+		} else if (BUTTON_DOWN(c, PAD_LEFT)) {
+			k = k ? k - 1 : (r == 4 ? 3 : UI_KEY_COLS - 1);
+		} else if (BUTTON_DOWN(c, PAD_RIGHT)) {
+			k = k < (r == 4 ? 3 : UI_KEY_COLS - 1) ? k + 1 : 0;
+		} else if (BUTTON_DOWN(c, PAD_B)) {
+			if (n) n--;
+		} else if (BUTTON_DOWN(c, PAD_C)) {
+			return 0;
+		} else if (BUTTON_DOWN(c, PAD_START) || (BUTTON_DOWN(c, PAD_A) && r == 4 && k == 3)) {
+			text[n] = 0;
+			copy(out, text, max);
+			return 1;
+		} else if (BUTTON_DOWN(c, PAD_A)) {
+			if (r < 4 && n < max - 1) text[n++] = ui_keys[st.shift][r][k];
+			else if (r == 4 && k == 0) st.shift ^= 1;
+			else if (r == 4 && k == 1 && n < max - 1) text[n++] = ' ';
+			else if (r == 4 && k == 2 && n) n--;
+		} else continue;
+		st.key_row = r, st.key_col = k;
+		draw = 1;
+	}
+}
+
+enum { TAB_LINK, TAB_WIFI, TAB_RA, TAB_SAVES, TAB_SETTINGS, TABS };
+static const int tab_screen[TABS] = {UI_LINK, UI_WIFI, UI_RA, UI_SAVES, UI_SETTINGS};
+static const int tab_mail[TABS] = {SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES, SCREEN_MENU};
+
+static void fill_tab(int tab)
+{
+	st.qr_n = 0;
+	struct mail_qr *q = tab == TAB_LINK ? &mb->web : &mb->profile;
+	u32 qn = !alive ? 0 : tab == TAB_LINK ? RD(web.n) : tab == TAB_RA ? RD(profile.n) : 0;
+	if (qn && qn * qn <= MAIL_QR) st.qr = q->m, st.qr_n = qn;
+	st.nnets = alive ? RD(nnets) : 0;
+	if (st.nnets > MAIL_NETS) st.nnets = MAIL_NETS;
+	for (int i = 0; i < st.nnets; i++) {
+		mb->nets[i].ssid[32] = 0;
+		st.nets[i].ssid = mb->nets[i].ssid;
+		st.nets[i].level = mb->nets[i].level > 4 ? 4 : mb->nets[i].level;
+		st.nets[i].lock = mb->nets[i].lock;
+	}
+	st.nsaves = alive ? RD(nsaves) : 0;
+	if (st.nsaves > MAIL_SAVES) st.nsaves = MAIL_SAVES;
+	st.save_bytes = alive ? RD(save_bytes) : 0;
+	for (int i = 0; i < st.nsaves; i++) {
+		mb->saves[i].name[11] = mb->saves[i].when[11] = 0;
+		st.saves[i].name = mb->saves[i].name;
+		st.saves[i].when = mb->saves[i].when;
+		st.saves[i].blocks = mb->saves[i].blocks;
+	}
+	int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : 0;
+	if (st.cur >= n) st.cur = n ? n - 1 : 0;
+	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
+	if (tab == TAB_WIFI) hint(0, H_A, 0, "Connect", "Conectar");
+	if (tab == TAB_RA) hint(0, H_A, 0, st.ra_user ? "Sign out" : "Sign in", st.ra_user ? "Sair" : "Entrar");
+	if (tab == TAB_SAVES) hint(0, H_A, 0, "Copy to the Link", "Copiar pro Link");
+	if (tab == TAB_SETTINGS) hint(0, H_A, 0, "Change", "Trocar");
+	hint(tab == TAB_LINK ? 0 : 1, H_C, 0, "Back", "Voltar");
+	hint(tab == TAB_LINK ? 1 : 2, H_KEY, "L R", "Tab", "Aba");
+}
+
+static void enter_tab(int tab)
+{
+	WR(screen, tab_mail[tab]);
+	st.cur = 0;
+	if (tab == TAB_WIFI) ask(REQ_WIFI_SCAN, 0, 0, T("Looking for networks...", "Procurando redes..."));
+	if (tab == TAB_SAVES) ask(REQ_SAVES, 0, 0, T("Reading the card's saves...", "Lendo os saves do cartão..."));
+}
+
+static void act(int tab)
+{
+	static char a[64], b[64];
+	char label[64];
+	if (tab == TAB_WIFI && st.nnets) {
+		copy(a, st.nets[st.cur].ssid, sizeof a);
+		b[0] = 0;
+		snprintf(label, sizeof label, T("Password for %s", "Senha de %s"), a);
+		if (st.nets[st.cur].lock && !keyboard(label, b, sizeof b, 1)) return;
+		ask(REQ_WIFI_JOIN, a, b, T("Connecting: the Link restarts...", "Conectando: o Link reinicia..."));
+	} else if (tab == TAB_RA && st.ra_user) {
+		ask(REQ_RA_LOGOUT, 0, 0, T("Signing out...", "Saindo..."));
+	} else if (tab == TAB_RA) {
+		if (!keyboard(T("RetroAchievements user", "Usuário do RetroAchievements"), a, 33, 0)) return;
+		b[0] = 0;
+		if (!keyboard(T("RetroAchievements password", "Senha do RetroAchievements"), b, sizeof b, 1)) return;
+		ask(REQ_RA_LOGIN, a, b, T("Signing in...", "Entrando..."));
+		for (unsigned i = 0; i < sizeof b; i++) b[i] = 0;  // the password stays only in the mailbox, until the Link takes it
+	} else if (tab == TAB_SAVES) {
+		ask(REQ_SAVES, 0, 0, T("Copying the saves...", "Copiando os saves..."));
+	}
+}
+
+static void link_screens(void)
+{
+	u16 bgon = BGON;
+	BGON = 0x0001;  // the cover's layer off: inside its window it sits over everything
+	int tab = TAB_LINK, draw = 2;
+	st.status = 0;
+	pending = 0;
+	enter_tab(tab);
+	for (;;) {
+		if (draw) {
+			fill_link();
+			fill_tab(tab);
+			if (draw == 2) screen = tab_screen[tab], ui_draw(screen, &st);
+			else ui_draw_rows(screen, &st);
+			ui_draw_footer(&st);
+			draw = 0;
+		}
+		u32 c = conio_getc();
+		if (!c) {
+			if (!vblank()) continue;
+			int changed = tick();
+			if (changed) draw = tab == TAB_WIFI || tab == TAB_SAVES ? 1 : 2;
+			if (changed == 1 && draw == 1) fill_link(), ui_draw_header(&st);
+			continue;
+		}
+		if (BUTTON_DOWN(c, PAD_C)) break;
+		if (BUTTON_DOWN(c, PAD_LT) || BUTTON_DOWN(c, PAD_RT)) {
+			tab = (tab + (BUTTON_DOWN(c, PAD_RT) ? 1 : TABS - 1)) % TABS;
+			st.status = 0;
+			enter_tab(tab);
+			draw = 2;
+		} else if (tab == TAB_SETTINGS && (BUTTON_DOWN(c, PAD_LEFT) || BUTTON_DOWN(c, PAD_RIGHT) || BUTTON_DOWN(c, PAD_A))) {
+			for (int k = BUTTON_DOWN(c, PAD_LEFT) ? LANGS - 1 : 1; k; k--) lang_next();  // lang_next goes round
+			st.status = 0;
+			draw = 2;
+		} else if (BUTTON_DOWN(c, PAD_UP) || BUTTON_DOWN(c, PAD_DOWN)) {
+			int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : 0;
+			if (!n) continue;
+			st.cur = (st.cur + (BUTTON_DOWN(c, PAD_DOWN) ? 1 : n - 1)) % n;
+			ui_draw_rows(screen, &st);
+		} else if (BUTTON_DOWN(c, PAD_A)) {
+			act(tab);
+			draw = 2;
+		}
+	}
+	WR(screen, SCREEN_MENU);
+	BGON = bgon;
+}
+
+// menu_run's keys before the menu's own: START opens the Link's screens. True: the menu is to be drawn again.
+int link_key(MENU_DESC *m, u32 ctrl)
+{
+	if (m == &main_menu && BUTTON_DOWN(ctrl, PAD_LT)) return 1;  // the SAROO's L (next language, not saved): Settings does it
+	if (!BUTTON_DOWN(ctrl, PAD_START)) return 0;
+	link_screens();
+	return 1;
+}
+
+// ---------------------------------------------------------------- text the Link's font does not have
+
+int ui_wide(int x, int y, int ucs, int c, int draw)
+{
+	u8 *f = find_font(ucs);
+	if (!draw) return f[0];
+	int bw = f[1] >> 4, bh = f[1] & 15, bx = f[2] >> 4, by = f[2] & 15, two = bw > 8;
+	for (int r = 0; r < bh; r++) {
+		int b = two ? f[3 + r * 2] << 8 | f[4 + r * 2] : f[3 + r] << 8;
+		for (int i = 0; i < bw; i++)
+			if (b & (0x8000 >> i)) ui_rect(x + bx + i, y + 1 + by + r, 1, 1, c);
+	}
+	return f[0];
+}

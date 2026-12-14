@@ -132,3 +132,19 @@ String games_json() {
     xSemaphoreGive(lock);
     return out + "]}";
 }
+
+int games_ra(const String &folder) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    int v = 0;
+    for (const Game &g : games)
+        if (g.name == folder) v = g.id < 0 ? 0 : g.set ? 2 : 1;
+    xSemaphoreGive(lock);
+    return v;
+}
+
+void games_count(int &with, int &total) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    with = 0, total = games.size();
+    for (const Game &g : games) with += g.set;
+    xSemaphoreGive(lock);
+}

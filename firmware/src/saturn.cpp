@@ -9,6 +9,7 @@
 #include "saturn.h"
 #include "cart.h"
 #include "control_blob.h"
+#include "menu_link.h"
 #include <HTTPClient.h>
 #include <Preferences.h>
 
@@ -64,6 +65,7 @@ static bool place() {
     bool ok = cart_read(CONTROL_MCU, have, sizeof have) && (!memcmp(have, control_blob, sizeof have) || cart_write(CONTROL_MCU, control_blob, sizeof control_blob));
     cart_give();
     uint32_t literal;
+    if (ok && menu_link_there()) return true;  // the SAROO Link's menu reads control's buttons by itself
     if (!ok || !rd32(PAD_LITERAL, literal)) return false;
     if (literal == PAD_READ) {
         ok = wr32(PAD_LITERAL, VPAD);
@@ -209,6 +211,17 @@ static bool until(uint32_t address, bool (*ok)(uint32_t), uint32_t ms) {
     return false;
 }
 
+// The agent counts game starts: the game is running once that moves.
+static bool started(const String &game, uint32_t launches) {
+    for (uint32_t t = millis(), now; millis() - t < 40000; delay(1000))
+        if (rd32(AGENT_LAUNCHES, now) && now != launches) {
+            logf("saturn: %s started", game.c_str());
+            return true;
+        }
+    logf("saturn: chose %s, the game did not start within 40 s", game.c_str());
+    return false;
+}
+
 static bool launch(const String &name) {
     String game;
     int index = find(name, game);
@@ -218,6 +231,12 @@ static bool launch(const String &name) {
     }
     uint32_t launches = 0, page = 0, row = 0;
     rd32(AGENT_LAUNCHES, launches);
+    if (menu_link_there()) {  // the SAROO Link's menu: back to it if a game runs, then the game by its place
+        if (!menu_link_alive() && !reset()) return false;
+        for (uint32_t t = millis(); !menu_link_alive() && millis() - t < 15000;) delay(250);
+        if (!menu_link_alive() || !menu_link_launch(index)) return logf("saturn: the menu did not take the game"), false;
+        return started(game, launches);
+    }
     // Marks the menu wipes as it builds itself anew: then what is read below is this boot's, not the last one's.
     wr32(MAIN_MENU, 0);
     wr32(SEL_MENU + HANDLE, 0);
@@ -249,13 +268,7 @@ static bool launch(const String &name) {
     if (!rd32(SEL_PAGE, page) || !rd32(SEL_MENU + 4, row) || page * ROWS + row != (uint32_t)index)
         return logf("saturn: could not reach %s in the list (page %lu row %lu)", game.c_str(), (unsigned long)page, (unsigned long)row), false;
     press(PAD_A);
-    for (uint32_t t = millis(), now; millis() - t < 40000; delay(1000))
-        if (rd32(AGENT_LAUNCHES, now) && now != launches) {
-            logf("saturn: %s started", game.c_str());
-            return true;
-        }
-    logf("saturn: chose %s (row %d), the game did not start within 40 s", game.c_str(), index);
-    return false;
+    return started(game, launches);
 }
 
 // A game that froze with its interrupts off is brought back only by the console's RESET button. The Link watches

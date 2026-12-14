@@ -1,0 +1,315 @@
+// The SAROO Link's menu on the Saturn (menu/ in this repo) and the Link: a mailbox in the cartridge's SDRAM
+// (menu/src/link_mail.h), looked at four times a second through the SAROO's monitor while the menu runs. In go
+// the Link's state for the menu's screens (network, RetroAchievements, the QR codes, which games have
+// achievements), out come the requests typed on the TV (Wi-Fi, RetroAchievements login, the card's saves), and a
+// game asked for on the web page goes in to be started.
+#include "menu_link.h"
+#include <Preferences.h>
+#include <WiFi.h>
+#include <algorithm>
+#include <time.h>
+#include <vector>
+#include "cart.h"
+#include "files.h"
+#include "games_list.h"
+#include "qrcode.h"
+#include "ra.h"
+#include "saves.h"
+#include "saves_format.h"
+#include "../../menu/src/link_mail.h"
+
+static volatile bool there, alive;
+static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
+#define OFF(f) MAIL_OFF(f)
+
+static bool rd(uint32_t off, void *dst, uint32_t n) {
+    if (!cart_take(2000)) return false;
+    bool ok = cart_read(MAIL_MCU + off, (uint8_t *)dst, n);
+    cart_give();
+    return ok;
+}
+
+static bool wr(uint32_t off, const void *src, uint32_t n) {
+    if (!cart_take(2000)) return false;
+    bool ok = cart_write(MAIL_MCU + off, (const uint8_t *)src, n);
+    cart_give();
+    return ok;
+}
+
+static bool wr32(uint32_t off, uint32_t v) {
+    uint8_t b[4];
+    put32(b, v);
+    return wr(off, b, 4);
+}
+
+// The Link's heartbeat: the menu takes it for gone when this stops moving for 10 s.
+static void beat() {
+    static uint32_t n;
+    wr32(OFF(beat), ++n);
+}
+
+// Waits, still beating (the menu waits for the answer).
+static void wait(uint32_t ms) {
+    for (uint32_t t = millis(); millis() - t < ms; delay(250)) beat();
+}
+
+// ---------------------------------------------------------------- what the menu shows
+
+static uint8_t qr_buf[sizeof(mail_qr)];
+
+static void grab(esp_qrcode_handle_t q) {
+    int n = esp_qrcode_get_size(q);
+    if (n * n > MAIL_QR) n = 0;
+    put32(qr_buf, n);
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) qr_buf[4 + y * n + x] = esp_qrcode_get_module(q, x, y);
+}
+
+static bool put_qr(uint32_t off, const String &text) {
+    memset(qr_buf, 0, sizeof qr_buf);
+    esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
+    cfg.display_func = grab;
+    cfg.max_qrcode_version = 6;  // 41 modules: what the panel holds at 2 pixels each
+    if (text.length()) esp_qrcode_generate(&cfg, text.c_str());
+    uint32_t n = be32(qr_buf);
+    return wr(off, qr_buf, 4 + n * n);
+}
+
+static void put_state(bool force) {
+    static uint8_t last[0x80];
+    static String last_url = "-", last_user = "-";
+    uint8_t s[0x80] = {};
+    auto at = [&](uint32_t off) { return s + off - OFF(flags); };
+    RaState ra = ra_state();
+    bool wifi = WiFi.status() == WL_CONNECTED, ap = WiFi.getMode() & WIFI_AP;
+    int with = 0, total = 0;
+    games_count(with, total);
+    String ip = wifi ? WiFi.localIP().toString() : ap ? WiFi.softAPIP().toString() : "";
+    put32(at(OFF(flags)), (wifi ? FLAG_WIFI : 0) | (ra.user.length() ? FLAG_RA : 0) | (ap ? FLAG_AP : 0));
+    put32(at(OFF(rssi)), wifi ? (uint32_t)WiFi.RSSI() : 0);
+    put32(at(OFF(ra_points)), ra.score);
+    put32(at(OFF(ra_games)), with);
+    put32(at(OFF(games_total)), total);
+    strlcpy((char *)at(OFF(version)), LINK_VERSION, 16);
+    strlcpy((char *)at(OFF(ssid)), wifi ? WiFi.SSID().c_str() : "", 36);
+    strlcpy((char *)at(OFF(ip)), ip.c_str(), 16);
+    strlcpy((char *)at(OFF(ra_user)), ra.user.c_str(), 32);  // ponytail: no clock (the Link keeps no time yet)
+    if (force || memcmp(s, last, sizeof s)) {
+        if (wr(OFF(flags), s, sizeof s)) memcpy(last, s, sizeof s);
+    }
+    String url = ip.length() ? "http://" + ip + "/" : "";
+    if (force || url != last_url) {
+        if (put_qr(OFF(web), url)) last_url = url;
+    }
+    if (force || ra.user != last_user) {
+        if (put_qr(OFF(profile), ra.user.length() ? "https://retroachievements.org/user/" + ra.user : "")) last_user = ra.user;
+    }
+}
+
+// Which games of the SAROO's list (IMGINFO: the category on the TV) have achievements: the folder of each.
+static void put_games(bool force) {
+    static uint8_t last[64];
+    static int last_with = -1, last_total = -1;
+    uint8_t head[64];
+    int with = 0, total = 0;
+    games_count(with, total);
+    if (!cart_take(2000)) return;
+    bool ok = cart_read(IMGINFO, head, sizeof head);
+    cart_give();
+    if (!ok || (!force && !memcmp(head, last, sizeof head) && with == last_with && total == last_total)) return;
+    uint8_t *info = (uint8_t *)ps_malloc(IMGINFO_BYTES), *out = (uint8_t *)ps_malloc(MAIL_GAMES * 2);
+    if (info && out && cart_take(3000)) {
+        ok = cart_read(IMGINFO, info, IMGINFO_BYTES);
+        cart_give();
+        uint32_t count = ok ? info[0] | info[1] << 8 | info[2] << 16 | info[3] << 24 : 0;  // little-endian, the SAROO's
+        if (count > MAIL_GAMES || 8 + 4 * count > IMGINFO_BYTES) count = 0;
+        for (uint32_t i = 0; i < count; i++) {
+            const uint8_t *p = info + 4 + 4 * i;
+            uint32_t at = p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24;
+            String path = at < IMGINFO_BYTES ? String((const char *)info + at).substring(0, 160) : "";
+            int slash = path.indexOf('/');
+            int v = slash > 0 ? games_ra(path.substring(0, slash)) : 0;
+            out[2 * i] = 0, out[2 * i + 1] = v;
+        }
+        if (ok && (!count || wr(OFF(games), out, 2 * count))) {
+            memcpy(last, head, sizeof head);
+            last_with = with, last_total = total;
+        }
+    }
+    free(info);
+    free(out);
+}
+
+// ---------------------------------------------------------------- the requests
+
+static String scan_networks(bool pt) {
+    if (WiFi.getMode() == WIFI_AP) WiFi.mode(WIFI_AP_STA);
+    WiFi.scanNetworks(true);
+    int n;
+    for (uint32_t t = millis(); (n = WiFi.scanComplete()) == WIFI_SCAN_RUNNING && millis() - t < 15000;) wait(250);
+    if (n < 0) return pt ? "A busca falhou." : "The scan failed.";
+    std::vector<int> order;
+    for (int i = 0; i < n; i++) order.push_back(i);
+    std::sort(order.begin(), order.end(), [](int a, int b) { return WiFi.RSSI(a) > WiFi.RSSI(b); });
+    uint8_t buf[4 + MAIL_NETS * sizeof(mail_net)] = {};
+    std::vector<String> seen;
+    uint32_t k = 0;
+    for (int i : order) {
+        String ssid = WiFi.SSID(i);
+        if (!ssid.length() || std::find(seen.begin(), seen.end(), ssid) != seen.end()) continue;
+        seen.push_back(ssid);
+        if (k == MAIL_NETS) continue;
+        mail_net *net = (mail_net *)(buf + 4 + k++ * sizeof(mail_net));
+        strlcpy(net->ssid, ssid.c_str(), sizeof net->ssid);
+        int rssi = WiFi.RSSI(i);
+        net->level = rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
+        net->lock = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+    }
+    WiFi.scanDelete();
+    put32(buf, k);
+    wr(OFF(nnets), buf, sizeof buf);
+    return String(seen.size()) + (pt ? " redes" : " networks");
+}
+
+static String list_saves(bool pt) {
+    String note = link_copy_saves();
+    std::vector<SsSave> all;
+    uint8_t *data;
+    size_t size;
+    if (saves_copy(data, size)) {
+        int games = ss_games(data, size);
+        static SsSave got[64];
+        for (int g = 1; g <= games; g++) {
+            int n = ss_list(data + g * SS_AREA, got, 64);
+            for (int i = 0; i < n && i < 64; i++) all.push_back(got[i]);
+        }
+        free(data);
+    }
+    std::sort(all.begin(), all.end(), [](const SsSave &a, const SsSave &b) { return a.date > b.date; });
+    uint8_t buf[8 + MAIL_SAVES * sizeof(mail_save)] = {};
+    uint32_t bytes = 0;
+    for (size_t i = 0; i < all.size(); i++) {
+        bytes += all[i].size;
+        if (i >= MAIL_SAVES) continue;
+        mail_save *s = (mail_save *)(buf + 8 + i * sizeof(mail_save));
+        strlcpy(s->name, all[i].name, sizeof s->name);
+        time_t t = 315532800 + (time_t)all[i].date * 60;  // minutes since 1980, the console's own clock
+        struct tm tm;
+        gmtime_r(&t, &tm);
+        snprintf(s->when, sizeof s->when, "%02d/%02d %02d:%02d", tm.tm_mday, tm.tm_mon + 1, tm.tm_hour, tm.tm_min);
+        put32((uint8_t *)&s->blocks, all[i].blocks);
+    }
+    put32(buf, all.size() < MAIL_SAVES ? all.size() : MAIL_SAVES);
+    put32(buf + 4, bytes);
+    wr(OFF(nsaves), buf, sizeof buf);
+    logf("menu: saves for the TV: %s", note.c_str());
+    if (note == "copy failed") return pt ? "Não deu pra ler os saves." : "Could not read the saves.";
+    return String(all.size()) + (pt ? " saves, copiados pro Link" : " saves, copied to the Link");
+}
+
+static void answer(uint32_t seq, uint32_t result, const String &text) {
+    char t[64] = {};
+    strlcpy(t, text.c_str(), sizeof t);
+    wr(OFF(ack_text), t, sizeof t);
+    wr32(OFF(ack_result), result);
+    wr32(OFF(ack_seq), seq);  // last: the menu reads the rest when this moves
+}
+
+static void handle(uint32_t seq, uint32_t req, uint32_t lang, const char *a, const char *b) {
+    bool pt = lang == 2;  // the SAROO's lang_id: Portuguese (Brazil); the rest get English
+    if (req == REQ_WIFI_SCAN) {
+        answer(seq, 0, scan_networks(pt));
+    } else if (req == REQ_WIFI_JOIN) {
+        Preferences prefs;
+        prefs.begin("wifi");
+        prefs.putString("ssid", a);
+        prefs.putString("password", b);
+        prefs.end();
+        answer(seq, 0, pt ? "Rede salva: o Link reinicia." : "Network saved: the Link restarts.");
+        link_restart("wifi: new network saved on the TV");
+    } else if (req == REQ_RA_LOGIN) {
+        String before = ra_state().status;  // a failure already there is not this one's
+        ra_login(a, b);
+        RaState ra;
+        for (int i = 0; i < 80; i++) {
+            wait(250);
+            ra = ra_state();
+            if (ra.user.length() || (ra.status != before && ra.status.indexOf("failed") >= 0)) break;
+        }
+        if (ra.user.length()) answer(seq, 0, (pt ? "Conectado como " : "Signed in as ") + ra.user);
+        else answer(seq, 1, pt ? "Login recusado." : "Sign-in refused.");
+    } else if (req == REQ_RA_LOGOUT) {
+        ra_logout();
+        for (int i = 0; i < 20 && ra_state().user.length(); i++) wait(250);
+        answer(seq, 0, pt ? "Saiu da conta." : "Signed out.");
+    } else if (req == REQ_SAVES) {
+        answer(seq, 0, list_saves(pt));
+    } else if (req == REQ_LANG) {
+        bool ok = lang < 14 && config_set("lang_id", String(lang));  // language.c has 14
+        logf("menu: lang_id %lu %s", (unsigned long)lang, ok ? "saved on the card" : "NOT saved");
+        answer(seq, !ok, ok ? (pt ? "Idioma salvo no cartão." : "Language saved on the card.") : (pt ? "Não deu pra salvar o idioma." : "Could not save the language."));
+    } else {
+        answer(seq, 1, "?");
+    }
+}
+
+// ---------------------------------------------------------------- the loop
+
+static void poll() {
+    static uint32_t last_frames, still = 99, polls;
+    uint8_t head[OFF(cmd_seq)];  // the menu's part, the Link's beat and the answer's number
+    if (!rd(0, head, sizeof head)) return;
+    if (be32(head + OFF(magic)) != MAIL_MAGIC) {
+        there = alive = false;
+        return;
+    }
+    there = true;
+    uint32_t frames = be32(head + OFF(frames));
+    still = frames != last_frames ? 0 : still + 1;
+    last_frames = frames;
+    bool was = alive;
+    alive = still < 3;  // the menu counts frames: still for 3 looks, it is in a game
+    if (!alive) return;
+    beat();
+    static bool lang_checked;
+    if (!lang_checked) {  // no lang_id: the SAROO starts in Chinese. English, until one is chosen on the TV.
+        lang_checked = config_set("lang_id", "1", true);
+        if (lang_checked) logf("menu: saroocfg.txt has a lang_id (English put there if it had none)");
+    }
+    bool fresh = !was;
+    if (fresh || polls % 4 == 0) put_state(fresh);
+    if (fresh || polls % 8 == 0) put_games(fresh);
+    polls++;
+    uint32_t seq = be32(head + OFF(req_seq));
+    if (seq == be32(head + OFF(ack_seq))) return;
+    char a[64], b[64];
+    memcpy(a, head + OFF(req_text), 64);
+    memcpy(b, head + OFF(req_text) + 64, 64);
+    a[63] = b[63] = 0;
+    if (b[0]) {  // a password: taken, and gone from the SDRAM
+        char zero[64] = {};
+        wr(OFF(req_text) + 64, zero, sizeof zero);
+    }
+    uint32_t req = be32(head + OFF(req));
+    logf("menu: request %lu from the TV", (unsigned long)req);
+    handle(seq, req, be32(head + OFF(req_arg)), a, b);
+    memset(b, 0, sizeof b);
+}
+
+static void task(void *) {
+    for (;;) {
+        delay(alive ? 250 : 1000);
+        if (cart_ready) poll();
+        else there = alive = false;
+    }
+}
+
+void menu_link_begin() { xTaskCreate(task, "menu_link", 8192, nullptr, 2, nullptr); }
+bool menu_link_there() { return there; }
+bool menu_link_alive() { return alive; }
+
+bool menu_link_launch(uint32_t index) {
+    uint8_t s[4];
+    if (!rd(OFF(cmd_seq), s, 4)) return false;
+    return wr32(OFF(cmd_arg), index) && wr32(OFF(cmd), CMD_LAUNCH) && wr32(OFF(cmd_seq), be32(s) + 1);
+}

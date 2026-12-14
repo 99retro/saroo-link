@@ -13,3 +13,6 @@
 //   POST   /api/rescan              read the list of games again
 // Everything that touches the card answers 409 while cart_files_ok() says no.
 void files_begin(WebServer &server);
+// One setting of saroocfg.txt ("key = value", the first line that sets it, or a new one on top), on the card.
+// keep: only when the file has none.
+bool config_set(const char *key, const String &value, bool keep = false);

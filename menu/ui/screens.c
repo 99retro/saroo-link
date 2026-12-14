@@ -1,0 +1,324 @@
+// The menu's screens, drawn from a ui_state. Layout for 320 by 240; the TV shows a little less at the edges,
+// so nothing that matters sits within 8 pixels of them.
+#include "ui.h"
+#include <stdio.h>
+
+static int lang;
+#define T(en, pt) (lang ? (pt) : (en))
+
+#define PANEL_Y 44
+#define PANEL_H 166
+#define ROW 14
+#define LIST_Y (PANEL_Y + 28)  // the first row of a list
+#define TAB_Y (PANEL_Y + 18)   // the Link's screens: a row of tabs above their panel
+#define TAB_H (PANEL_H - 18)
+#define FOOT_Y 219
+
+static int differ(const char *a, const char *b)
+{
+	while (*a && *a == *b) a++, b++;
+	return *a != *b;
+}
+
+static void header(const struct ui_state *st)
+{
+	ui_sprite(S_LOGO, 10, 6);
+	ui_sprite(S_WORDMARK, 48, 8);
+	if (st->link) ui_text(50, 24, "LINK", P_GOLD);
+	int x = 310;
+	if (st->clock) { ui_text_right(x, 4, st->clock, P_PALE); x -= ui_text_w(st->clock) + 8; }
+	if (st->link) {
+		ui_sprite(st->ra_user ? S_TROPHY : S_DISC, x - 16, 4);
+		x -= 22;
+		ui_sprite(!st->ssid ? S_BARS0 : st->rssi > -60 ? S_BARS4 : st->rssi > -70 ? S_BARS3 : S_BARS2, x - 11, 8);
+		if (st->ip) ui_text_right(310, 22, st->ip, P_SOFT);
+	}
+}
+
+// A panel with its title bar: icon, title, something on the right, and the pad's three colours.
+static void panel(int y, int h, int icon, const char *title, const char *right)
+{
+	ui_plastic(8, y, 304, h);
+	ui_rect(12, y + 4, 296, 20, P_BLACK);
+	ui_sprite(icon, 16, y + 6);
+	ui_text_fit(38, y + 5, title, P_PALE, right ? 240 - ui_text_w(right) : 240);
+	ui_rect(288, y + 12, 5, 4, P_A); ui_rect(294, y + 12, 5, 4, P_B); ui_rect(300, y + 12, 5, 4, P_C);
+	if (right) ui_text_right(282, y + 5, right, P_SOFT);
+}
+
+void ui_draw_footer(const struct ui_state *st)
+{
+	ui_sky_rows(FOOT_Y - 2, UI_H);
+	if (st->status) { ui_text_fit(12, FOOT_Y, st->status, P_GOLD, 296); return; }
+	int x = 10, right = 310;
+	for (int i = 0; i < 4 && st->hints[i].button; i++) {
+		const struct ui_hint *h = &st->hints[i];
+		if (h->button == H_KEY) {  // a named key goes to the right
+			int kw = ui_text_w(h->key) + 8, tw = ui_text_w(h->text);
+			right -= kw + 6 + tw;
+			ui_key(right, FOOT_Y, kw, 17, 0);
+			ui_text(right + 4, FOOT_Y, h->key, P_PALE);
+			ui_text(right + kw + 6, FOOT_Y, h->text, P_PALE);
+			right -= 10;
+		} else {
+			ui_sprite(h->button == H_A ? S_A : h->button == H_B ? S_B : S_C, x, FOOT_Y + 1);
+			x = ui_text(x + 18, FOOT_Y, h->text, P_PALE) + 12;
+		}
+	}
+}
+
+static void row_sel(int x, int y, int w)
+{
+	ui_frame(x, y - 1, w, ROW + 1, P_SEL, P_SEL_HI, P_SEL_LO, 1);
+	ui_sprite(S_ARROW, x + 3, y + 3);
+}
+
+// The rows of a list in a box from x, w wide: what moves with the cursor.
+static void rows(const struct ui_state *st, int x, int w)
+{
+	ui_rect(x, LIST_Y - 2, w, UI_ROWS * ROW + 3, P_SCREEN);
+	for (int i = 0; i < st->n; i++) {
+		int y = LIST_Y + i * ROW, tx = x + 12;
+		if (i == st->cur) row_sel(x, y, w);
+		if (st->marks[i]) { ui_sprite(st->marks[i] == 2 ? S_TROPHY8 : S_DISC8, tx, y + 4); tx += 12; }
+		ui_text_fit(tx, y, st->items[i], i == st->cur ? P_GOLD : P_PALE, x + w - tx - 4);
+	}
+}
+
+static void game_info(const struct ui_state *st)
+{
+	ui_screen(UI_COVER_X - 2, UI_COVER_Y - 2, UI_COVER_W + 4, UI_COVER_H + 4);
+	if (st->cover) ui_rect(UI_COVER_X, UI_COVER_Y, UI_COVER_W, UI_COVER_H, 0);  // the layer below shows the cover
+	else if (st->n) {
+		ui_sprite(S_DISC, UI_COVER_X + UI_COVER_W / 2 - 8, UI_COVER_Y + UI_COVER_H / 2 - 16);
+		const char *t = T("no cover", "sem capa");
+		ui_text(UI_COVER_X + (UI_COVER_W - ui_text_w(t)) / 2, UI_COVER_Y + UI_COVER_H / 2 + 4, t, P_K0);
+	}
+	// under the list: the selected game's achievements and serial
+	int y = LIST_Y + UI_ROWS * ROW + 2, x = 14;
+	ui_rect(12, y, 164, 18, P_K3);
+	if (st->achievements) {
+		char t[24];
+		snprintf(t, sizeof t, "%d", st->achievements);
+		ui_sprite(S_TROPHY8, x, y + 4);
+		ui_text(x + 12, y, t, P_GOLD);
+	} else if (st->n && st->marks[st->cur] == 2) {  // a set, how many not known
+		ui_sprite(S_TROPHY8, x, y + 4);
+		ui_text(x + 12, y, "RetroAchievements", P_GOLD);
+	} else if (st->link && st->n && st->marks[st->cur] == 1) ui_text(x, y, T("no achievements", "sem conquistas"), P_K0);
+	if (st->serial) ui_text_right(174, y, st->serial, P_SOFT);
+}
+
+// The Link's screens share a row of tabs: L and R go from one to the next.
+static void tabs(int on)
+{
+	static const char *const en[] = {"Link", "Wi-Fi", "Trophies", "Saves", "Settings"};
+	static const char *const pt[] = {"Link", "Wi-Fi", "Conquistas", "Saves", "Ajustes"};
+	int x = 8;
+	for (int i = 0; i < 5; i++) {
+		const char *t = lang ? pt[i] : en[i];
+		int w = ui_text_w(t) + 12;
+		ui_key(x, PANEL_Y - 2, w, 17, i == on);
+		ui_text(x + 7, PANEL_Y - 2, t, i == on ? P_GOLD : P_PALE);
+		x += w + 3;
+	}
+}
+
+static void line(int y, const char *name, const char *value, int c)
+{
+	ui_text(18, y, name, P_SOFT);
+	ui_text_fit(96, y, value, c, 112);
+}
+
+// A QR at the panel's right, with a line under it centred on it but never past the panel's edge.
+static void qr(const struct ui_state *st, const char *caption)
+{
+	if (!st->qr_n) return;
+	int s = (st->qr_n + 4) * 3 > 100 ? 2 : 3, q = (st->qr_n + 4) * s;
+	ui_qr(306 - q, TAB_Y + 28, st->qr, st->qr_n, s);
+	int w = ui_text_w(caption), x = 306 - q / 2 - w / 2;
+	ui_text(x + w > 304 ? 304 - w : x, TAB_Y + 30 + q, caption, P_SOFT);
+}
+
+static void link_screen(const struct ui_state *st)
+{
+	tabs(0);
+	panel(TAB_Y, TAB_H, S_CART, "SAROO Link", st->version);
+	char sig[24];
+	snprintf(sig, sizeof sig, "%d dBm", st->rssi);
+	int y = TAB_Y + 30;
+	line(y, T("Status", "Estado"), st->link ? T("connected", "conectado") : T("not answering", "sem resposta"), st->link ? P_A : P_BAD); y += ROW + 3;
+	line(y, T("Network", "Rede"), st->ssid ? st->ssid : "-", P_PALE); y += ROW + 3;
+	line(y, T("Address", "Endereço"), st->ip ? st->ip : "-", P_PALE); y += ROW + 3;
+	if (st->ssid) {
+		line(y, T("Signal", "Sinal"), sig, P_PALE);
+		ui_sprite(st->rssi > -60 ? S_BARS4 : st->rssi > -70 ? S_BARS3 : S_BARS2, 96 + ui_text_w(sig) + 6, y + 4);
+	} else line(y, T("Signal", "Sinal"), "-", P_PALE);
+	y += ROW + 3;
+	line(y, T("Clock", "Relógio"), st->clock ? st->clock : "-", P_PALE); y += ROW + 3;
+	line(y, T("Account", "Conta"), st->ra_user ? st->ra_user : T("signed out", "sem login"), st->ra_user ? P_GOLD : P_K0);
+	qr(st, T("open on a phone", "abra no celular"));
+}
+
+static void wifi_rows(const struct ui_state *st)
+{
+	ui_rect(14, TAB_Y + 28, 292, TAB_H - 34, P_SCREEN);
+	if (!st->nnets) ui_text(24, TAB_Y + 32, T("Searching...", "Procurando..."), P_K0);
+	for (int i = 0; i < st->nnets; i++) {
+		int y = TAB_Y + 30 + i * ROW;
+		if (i == st->cur) row_sel(14, y, 292);
+		ui_sprite(S_BARS0 + st->nets[i].level, 28, y + 3);
+		ui_text_fit(46, y, st->nets[i].ssid, i == st->cur ? P_GOLD : P_PALE, 200);
+		if (st->ssid && !differ(st->nets[i].ssid, st->ssid)) ui_text_right(282, y, T("in use", "em uso"), P_A);
+		if (st->nets[i].lock) ui_sprite(S_LOCK8, 292, y + 4);
+	}
+}
+
+static void wifi_screen(const struct ui_state *st)
+{
+	tabs(1);
+	panel(TAB_Y, TAB_H, S_NET, T("Wi-Fi networks", "Redes Wi-Fi"), st->ssid);
+	ui_screen(12, TAB_Y + 26, 296, TAB_H - 30);
+	wifi_rows(st);
+}
+
+const char *const ui_keys[2][4] = {{"1234567890", "qwertyuiop", "asdfghjkl@", "zxcvbnm.-_"},
+                                   {"!#$%&*()+=", "QWERTYUIOP", "ASDFGHJKL?", "ZXCVBNM,:/"}};
+
+static void keyboard_rows(const struct ui_state *st)
+{
+	static const int spec_w[] = {64, 92, 64, 40};
+	static const char *const en[] = {"Shift", "Space", "Delete", "OK"}, *const pt[] = {"Maiúsc.", "Espaço", "Apagar", "OK"};
+	ui_frame(14, PANEL_Y + 28, 292, 20, P_FIELD, P_BLACK, P_K1, 1);
+	int x = ui_text_fit(20, PANEL_Y + 30, st->field, P_PALE, 270);
+	ui_rect(x + 1, PANEL_Y + 33, 2, 12, P_GOLD);  // the cursor
+	for (int r = 0; r < 4; r++)
+		for (int k = 0; k < UI_KEY_COLS; k++) {
+			int kx = 24 + k * 28, ky = PANEL_Y + 54 + r * 22, on = r == st->key_row && k == st->key_col;
+			char ch[2] = {ui_keys[st->shift][r][k], 0};
+			ui_key(kx, ky, 26, 20, on);
+			ui_text(kx + 13 - ui_text_w(ch) / 2, ky + 1, ch, on ? P_GOLD : P_PALE);
+		}
+	int kx = 24, ky = PANEL_Y + 54 + 4 * 22;
+	for (int i = 0; i < 4; i++) {
+		int on = st->key_row == 4 && st->key_col == i;
+		const char *t = lang ? pt[i] : en[i];
+		ui_key(kx, ky, spec_w[i], 20, on || (i == 0 && st->shift));
+		ui_text(kx + spec_w[i] / 2 - ui_text_w(t) / 2, ky + 1, t, on ? P_GOLD : i == 3 ? P_A : P_PALE);
+		kx += spec_w[i] + 6;
+	}
+}
+
+static void ra_screen(const struct ui_state *st)
+{
+	tabs(2);
+	panel(TAB_Y, TAB_H, S_TROPHY, "RetroAchievements", "softcore");
+	char pts[16], games[40];
+	snprintf(pts, sizeof pts, "%d", st->ra_points);
+	snprintf(games, sizeof games, T("%d of %d", "%d de %d"), st->ra_games, st->games_total);
+	int y = TAB_Y + 30;
+	line(y, T("Account", "Conta"), st->ra_user ? st->ra_user : T("signed out", "sem login"), st->ra_user ? P_GOLD : P_K0); y += ROW + 3;
+	if (st->ra_user) { line(y, T("Points", "Pontos"), pts, P_PALE); y += ROW + 3; }
+	if (st->games_total) { line(y, T("Games", "Jogos"), games, P_PALE); y += ROW + 3; }
+	ui_text(18, y + 4, T("Unlocks show over the game,", "As conquistas aparecem por"), P_K0); y += ROW;
+	ui_text(18, y + 4, T("on the TV.", "cima do jogo, na TV."), P_K0);
+	if (st->ra_user) qr(st, T("your profile", "seu perfil"));
+}
+
+static void saves_rows(const struct ui_state *st)
+{
+	ui_rect(14, TAB_Y + 28, 292, TAB_H - 34, P_SCREEN);
+	if (!st->nsaves) ui_text(24, TAB_Y + 32, T("No saves on the card yet.", "Nenhum save no cartão ainda."), P_K0);
+	for (int i = 0; i < st->nsaves; i++) {
+		int y = TAB_Y + 30 + i * ROW;
+		char b[16];
+		if (i == st->cur) row_sel(14, y, 292);
+		ui_text_fit(28, y, st->saves[i].name, i == st->cur ? P_GOLD : P_PALE, 118);
+		snprintf(b, sizeof b, "%d %s", st->saves[i].blocks, st->saves[i].blocks == 1 ? T("block", "bloco") : T("blocks", "blocos"));
+		ui_text_right(214, y, b, P_SOFT);
+		if (st->saves[i].when) ui_text_right(302, y, st->saves[i].when, P_K0);
+	}
+}
+
+static void saves_screen(const struct ui_state *st)
+{
+	char right[32];
+	snprintf(right, sizeof right, "%d KB", st->save_bytes / 1024);
+	tabs(3);
+	panel(TAB_Y, TAB_H, S_SAVE, T("Saves on the card", "Saves do cartão"), st->save_bytes ? right : 0);
+	ui_screen(12, TAB_Y + 26, 296, TAB_H - 30);
+	saves_rows(st);
+}
+
+static void settings_rows(const struct ui_state *st)
+{
+	int y = TAB_Y + 30, w = ui_text_w(st->lang_name);
+	ui_rect(14, TAB_Y + 28, 292, TAB_H - 34, P_SCREEN);
+	row_sel(14, y, 292);
+	ui_text(28, y, T("Language", "Idioma"), P_GOLD);
+	ui_text(290 - w - 14, y, "<", P_SOFT);
+	ui_text(290 - w, y, st->lang_name, P_PALE);
+	ui_text(294, y, ">", P_SOFT);
+	ui_text_fit(18, y + ROW + 10, T("Applies now, and is saved on the card.", "Vale na hora e fica salvo no cartão."), P_K0, 284);
+}
+
+static void settings_screen(const struct ui_state *st)
+{
+	tabs(4);
+	panel(TAB_Y, TAB_H, S_SYSTEM, T("Settings", "Ajustes"), 0);
+	ui_screen(12, TAB_Y + 26, 296, TAB_H - 30);
+	settings_rows(st);
+}
+
+// Only the header (clock, signal, address): what the Link changes while a screen is up.
+void ui_draw_header(const struct ui_state *st)
+{
+	lang = st->lang;
+	ui_sky_rows(0, PANEL_Y - 2);
+	header(st);
+}
+
+void ui_draw_rows(int screen, const struct ui_state *st)
+{
+	lang = st->lang;
+	switch (screen) {
+	case UI_LIST: rows(st, 12, 296); break;
+	case UI_GAMES: rows(st, 12, 164); game_info(st); break;
+	case UI_WIFI: wifi_rows(st); break;
+	case UI_SAVES: saves_rows(st); break;
+	case UI_KEYBOARD: keyboard_rows(st); break;
+	case UI_SETTINGS: settings_rows(st); break;
+	default: ui_draw(screen, st); return;
+	}
+}
+
+void ui_draw(int screen, const struct ui_state *st)
+{
+	lang = st->lang;
+	ui_sky();
+	header(st);
+	switch (screen) {
+	case UI_LIST:
+		panel(PANEL_Y, PANEL_H, st->icon, st->title, st->right);
+		ui_screen(10, LIST_Y - 4, 300, PANEL_H - (LIST_Y - PANEL_Y) + 2);
+		rows(st, 12, 296);
+		if (st->note) ui_text_fit(16, PANEL_Y + PANEL_H - 22, st->note, P_K0, 288);
+		break;
+	case UI_GAMES:
+		panel(PANEL_Y, PANEL_H, S_DISC, st->title, st->right);
+		ui_screen(10, LIST_Y - 4, 168, PANEL_H - (LIST_Y - PANEL_Y) + 2);
+		rows(st, 12, 164);
+		game_info(st);
+		break;
+	case UI_LINK: link_screen(st); break;
+	case UI_WIFI: wifi_screen(st); break;
+	case UI_RA: ra_screen(st); break;
+	case UI_SAVES: saves_screen(st); break;
+	case UI_SETTINGS: settings_screen(st); break;
+	case UI_KEYBOARD:
+		panel(PANEL_Y, PANEL_H, S_NET, st->field_label, 0);
+		keyboard_rows(st);
+		break;
+	}
+	ui_draw_footer(st);
+}

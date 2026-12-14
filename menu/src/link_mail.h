@@ -1,0 +1,68 @@
+// The mailbox between the SAROO Link's menu (menu/src/link_menu.c, on the Saturn) and the Link
+// (firmware/src/menu_link.cpp, on the ESP32, through the SAROO's monitor: dump/load of the SDRAM).
+// Saturn 0x02F40000 (read through the cache: 0x22F40000), MCU 0x61F40000. Every number big-endian, as the
+// Saturn has it; the Link writes them with put32. Plain C, the same file on both sides.
+#pragma once
+#ifdef LINK_MENU  // the Saturn's build has no C library
+typedef unsigned char uint8_t;
+typedef unsigned short uint16_t;
+typedef unsigned int uint32_t;
+#else
+#include <stdint.h>
+#endif
+
+#define MAIL_SS 0x22F40000u   // the Saturn's view, cache-through
+#define MAIL_MCU 0x61F40000u  // the SAROO's MCU's (the Link's dump/load)
+#define MAIL_MAGIC 0x534C4D4Eu  // "SLMN": the menu is there
+
+// The menu asks (req_seq goes up by one per request), the Link answers (ack_seq = req_seq when done).
+enum { REQ_NONE, REQ_WIFI_SCAN, REQ_WIFI_JOIN, REQ_RA_LOGIN, REQ_RA_LOGOUT, REQ_SAVES, REQ_LANG };  // req_arg: the SAROO's lang_id
+// The Link asks (cmd_seq), the menu answers (cmd_done = cmd_seq).
+enum { CMD_NONE, CMD_LAUNCH };  // cmd_arg: the game's place in the SAROO's list (IMGINFO)
+// What the menu shows, for the Link to know what to keep fresh.
+enum { SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES };
+enum { FLAG_WIFI = 1, FLAG_RA = 2, FLAG_AP = 4 };
+enum { MAIL_NETS = 8, MAIL_SAVES = 8, MAIL_GAMES = 2048, MAIL_QR = 2044 };
+
+struct mail_net { char ssid[33]; uint8_t level, lock, pad; };              // level 0..4
+struct mail_save { char name[12], when[12]; uint32_t blocks; };
+struct mail_qr { uint32_t n; uint8_t m[MAIL_QR]; };                         // n*n modules, 1 = dark
+
+struct mail {
+	// 0x000 the menu's
+	uint32_t magic, frames, screen, req_seq, req, req_arg;
+	char req_text[2][64];
+	uint32_t cmd_done;
+	uint8_t pad0[0x100 - 0x9C];
+	// 0x100 the Link's
+	uint32_t beat, ack_seq, ack_result, cmd_seq, cmd, cmd_arg;
+	char ack_text[64];
+	uint8_t pad1[0x200 - 0x158];
+	// 0x200 the Link's state
+	uint32_t flags, rssi, ra_points, ra_games, games_total;
+	char version[16], ssid[36], ip[16], clock[8], ra_user[32];
+	uint8_t pad2[0x400 - 0x280];
+	// 0x400 networks found by the last scan
+	uint32_t nnets;
+	struct mail_net nets[MAIL_NETS];
+	uint8_t pad3[0x800 - 0x524];
+	// 0x800 per game of the SAROO's list: 0 not known yet, 1 none on RetroAchievements, 2 + n: n achievements
+	uint16_t games[MAIL_GAMES];
+	// 0x1800 the web page's address, 0x2000 the RetroAchievements profile's, as QR codes
+	struct mail_qr web, profile;
+	// 0x2800 the card's saves, newest first
+	uint32_t nsaves, save_bytes;
+	struct mail_save saves[MAIL_SAVES];
+};
+
+#define MAIL_OFF(field) ((uint32_t)__builtin_offsetof(struct mail, field))
+#ifdef __cplusplus
+#define _Static_assert static_assert
+#endif
+_Static_assert(__builtin_offsetof(struct mail, beat) == 0x100, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, flags) == 0x200, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, nnets) == 0x400, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, games) == 0x800, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, web) == 0x1800, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, profile) == 0x2000, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, nsaves) == 0x2800, "mail layout");

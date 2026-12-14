@@ -1,0 +1,225 @@
+diff --color -ru a/conio.c b/conio.c
+--- a/conio.c	2026-12-14 11:42:39
++++ b/conio.c	2026-12-14 11:42:39
+@@ -243,7 +243,7 @@
+ }
+ 
+ 
+-static u8 *find_font(int ucs)
++u8 *find_font(int ucs)
+ {
+ 	u8 *fdat;
+ 
+@@ -550,12 +550,14 @@
+ #define MENU_LB  8
+ #define MENU_RB  311
+ 
++#ifndef LINK_MENU
+ static int sel_oob;
+ static int sel_state;
+ static int sel_cnt;
+ static int sel_offset;
+ static u8 *sel_fdat[96];
+ static u8 *sel_pbuf = (u8*)0x060f8000;
++#endif
+ 
+ int menu_draw_string(int x, int y, int color, char *str, int lb, int rb)
+ {
+@@ -573,6 +575,7 @@
+ }
+ 
+ 
++#ifndef LINK_MENU
+ static void draw_menu_item(int index, char *item, int select)
+ {
+ 	int y = 24+index*16;
+@@ -763,6 +766,8 @@
+ }
+ 
+ 
++#endif
++
+ void add_menu_item(MENU_DESC *menu, char *item)
+ {
+ 	strncpy(menu->items[menu->num], item, 96);
+@@ -805,6 +810,10 @@
+ 			gif_timer();
+ 			continue;
+ 		}
++#ifdef LINK_MENU
++		if(link_key(menu, ctrl))
++			goto _restart;
++#endif
+ 		retv = menu->handle(ctrl);
+ 		if(retv==MENU_EXIT)
+ 			break;
+diff --color -ru a/game_load.c b/game_load.c
+--- a/game_load.c	2026-12-14 11:42:39
++++ b/game_load.c	2026-12-14 11:42:39
+@@ -436,7 +436,11 @@
+ 	void (*go)(void) = (void*) *(u32*)(0x06000284);
+ 	go();
+ 
++#ifdef LINK_MENU
++	link_patch_game((char*)0x06002020);
++#else
+ 	patch_game((char*)0x06002020);
++#endif
+ 	if(need_bup){
+ 		*(u32*)(0x06000358) = (u32)bup_init;
+ 		*(u32*)(0x0600026c) = (u32)my_cdplayer;
+diff --color -ru a/language.c b/language.c
+--- a/language.c	2026-12-14 11:42:39
++++ b/language.c	2026-12-14 11:42:39
+@@ -17,7 +17,7 @@
+ }STR_ENTRY;
+ 
+ static STR_ENTRY lang_str[LANG_STR_NR];
+-static STR_ENTRY *lang_str_table[64];
++static STR_ENTRY *lang_str_table[256];
+ 
+ 
+ /******************************************************************************/
+diff --color -ru a/main.c b/main.c
+--- a/main.c	2026-12-14 11:42:39
++++ b/main.c	2026-12-14 11:42:39
+@@ -56,7 +56,11 @@
+ 
+ static int pad_state;
+ 
++#ifdef LINK_MENU
++int pad_read_raw(void)
++#else
+ int pad_read(void)
++#endif
+ {
+ 	u32 bits=0, bits1=0;
+ 	u8 *oreg;
+@@ -510,6 +514,9 @@
+ 		int img_y = (short)LE16((u8*)0x2240000a);
+ 		int adj_x = (short)LE16((u8*)0x2240000c);
+ 		int adj_y = (short)LE16((u8*)0x2240000e);
++#ifdef LINK_MENU
++		link_cover(gif_flag, &img_w, &img_h, &adj_x, &adj_y);
++#endif
+ 		//printk("img: (%d,%d) %dx%d\n", img_x, img_y, img_w, img_h);
+ 
+ 		//if( (last_f!=gif_flag) ){
+@@ -586,6 +593,7 @@
+ }
+ 
+ 
++#ifndef LINK_MENU
+ static void change_cover_layer(void)
+ {
+ 	if(cover_top==0){
+@@ -602,11 +610,13 @@
+ 		vdp2_win0(1, 1, x, y, x+last_w-1, y+last_h-1);
+ 	}
+ }
++#endif
+ 
+ /**********************************************************/
+ 
+-static int total_disc, total_page, page;
+-static int sel_mode; // 0:game  1:binary
++static int total_disc;
++int total_page, page;
++int sel_mode; // 0:game  1:binary
+ 
+ MENU_DESC sel_menu;
+ 
+@@ -617,8 +627,8 @@
+ 	char tmp[128];
+ 	int i;
+ 
+-	for(i=0; i<MENU_ITEMS; i++){
+-		int index = page*MENU_ITEMS+i;
++	for(i=0; i<PAGE_ITEMS; i++){
++		int index = page*PAGE_ITEMS+i;
+ 		if(index>=total_disc)
+ 			break;
+ 
+@@ -650,7 +660,7 @@
+ static void select_notify(int index)
+ {
+ 	if(sel_mode==0){
+-		SS_ARG = page*MENU_ITEMS + index;
++		SS_ARG = page*PAGE_ITEMS + index;
+ 		SS_CMD = SSCMD_SELECT;
+ 	}
+ }
+@@ -708,7 +718,7 @@
+ 	MENU_DESC *menu = &sel_menu;
+ 
+ 	total_disc = LE32((u8*)(IMGINFO_ADDR));
+-	total_page = (total_disc+MENU_ITEMS-1)/MENU_ITEMS;
++	total_page = (total_disc+PAGE_ITEMS-1)/PAGE_ITEMS;
+ 
+ 	if(BUTTON_DOWN(ctrl, PAD_UP)){
+ 		if(menu->current>0){
+@@ -749,7 +759,7 @@
+ 			page_update(0);
+ 		}
+ 	}else if(BUTTON_DOWN(ctrl, PAD_A) && (total_page>0)){
+-		int index = page*MENU_ITEMS + menu->current;
++		int index = page*PAGE_ITEMS + menu->current;
+ 		int retv;
+ 
+ 		if(sel_mode==0){
+@@ -778,11 +788,11 @@
+ 			}
+ 		}
+ 	}else if(BUTTON_DOWN(ctrl, PAD_Z)){
+-		int index = page*MENU_ITEMS + menu->current;
++		int index = page*PAGE_ITEMS + menu->current;
+ 		int retv;
+ 
+ 		if(sel_mode==0){
+-			int index = page*MENU_ITEMS + menu->current;
++			int index = page*PAGE_ITEMS + menu->current;
+ 
+ 			SS_ARG = index;
+ 			SS_CMD = SSCMD_LOADDISC;
+@@ -800,9 +810,11 @@
+ 				menu_status(menu, buf);
+ 			}
+ 		}
++#ifndef LINK_MENU
+ 	}else if(BUTTON_DOWN(ctrl, PAD_LEFT)){
+ 		cover_top ^= 1;
+ 		change_cover_layer();
++#endif
+ 	}else if(BUTTON_DOWN(ctrl, PAD_C)){
+ 		return MENU_EXIT;
+ 	}
+@@ -814,7 +826,7 @@
+ void select_game(void)
+ {
+ 	total_disc = LE32((u8*)(IMGINFO_ADDR));
+-	total_page = (total_disc+MENU_ITEMS-1)/MENU_ITEMS;
++	total_page = (total_disc+PAGE_ITEMS-1)/PAGE_ITEMS;
+ 	page = 0;
+ 
+ 	memset(&sel_menu, 0, sizeof(sel_menu));
+diff --color -ru a/main.h b/main.h
+--- a/main.h	2026-12-14 11:42:39
++++ b/main.h	2026-12-14 11:42:39
+@@ -407,6 +407,17 @@
+ #define MENU_EXIT     99
+ #define MENU_RESTART  98
+ 
++#ifdef LINK_MENU
++// The SAROO Link's menu (saroo-link: menu/src/link_menu.c, menu/ui).
++#define PAGE_ITEMS    8
++void link_patch_game(char *id);
++int link_key(MENU_DESC *menu, u32 ctrl);
++void link_cover(int flag, int *w, int *h, int *x, int *y);
++void menu_timer(MENU_DESC *menu);
++#else
++#define PAGE_ITEMS    MENU_ITEMS
++#endif
++
+ void menu_init(void);
+ void add_menu_item(MENU_DESC *menu, char *item);
+ int menu_run(MENU_DESC *menu);

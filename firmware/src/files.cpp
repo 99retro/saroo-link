@@ -291,6 +291,39 @@ static void config_put() {
     refuse(500, restored ? "the card did not take it; the file from before was put back" : "the card did not take it and the file from before could not be put back: it is kept on the Link (/cfg/previous.txt)");
 }
 
+bool config_set(const char *key, const String &value, bool keep) {
+    if (!cart_files_ok() || !cart_take(5000)) return false;
+    String text;
+    uint32_t bytes = 0;
+    bool ok = cart_file(CONFIG, text_keep, &text, bytes) && bytes <= CONFIG_MAX;
+    if (ok) {
+        String was = text, line = String(key) + " = " + value;
+        size_t k = strlen(key);
+        int at = -1;
+        for (int i = 0; i < (int)text.length();) {
+            char next = text.length() > i + k ? text[i + k] : 0;
+            if (text.startsWith(key, i) && (next == ' ' || next == '\t' || next == '=')) { at = i; break; }
+            int nl = text.indexOf('\n', i);
+            if (nl < 0) break;
+            i = nl + 1;
+        }
+        if (at >= 0 && keep) {
+        } else if (at >= 0) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) end = text.length();
+            if (end > at && text[end - 1] == '\r') end--;
+            text = text.substring(0, at) + line + text.substring(end);
+        } else text = line + (text.indexOf("\r\n") >= 0 ? "\r\n" : "\n") + text;
+        if (text != was) {
+            ok = config_write(text);
+            if (!ok) config_write(was);  // a short file would lose every game's fix in it
+        }
+        if (ok) remember(text);
+    }
+    cart_give();
+    return ok;
+}
+
 void files_begin(WebServer &server) {
     web = &server;
     LittleFS.mkdir("/cfg");

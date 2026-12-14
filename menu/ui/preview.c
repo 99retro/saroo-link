@@ -1,0 +1,100 @@
+// The menu's screens on a computer, from the same drawing code the Saturn runs: one PNG per screen, 3x.
+//   cc -O2 -Wall -o build/preview ui/preview.c ui/ui.c ui/screens.c -lz && build/preview <dir> [en]
+#include "ui.h"
+#include "qr_sample.h"
+#include <stdio.h>
+#include <string.h>
+#include <zlib.h>
+
+static unsigned char fb[UI_W * UI_H];
+
+int ui_wide(int x, int y, int ucs, int c, int draw)  // the menu uses the SAROO's fonts; here a box
+{
+	(void)ucs;
+	if (draw) ui_frame(x + 1, y + 4, 8, 10, 0, c, c, 0);
+	return 10;
+}
+
+static void put32(FILE *f, unsigned v) { unsigned char b[4] = {v >> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255}; fwrite(b, 1, 4, f); }
+
+static void chunk(FILE *f, const char *kind, const unsigned char *data, unsigned n)
+{
+	put32(f, n);
+	fwrite(kind, 1, 4, f);
+	fwrite(data, 1, n, f);
+	put32(f, crc32(crc32(0, (const unsigned char *)kind, 4), data, n));
+}
+
+// Index 0 (where the cover goes) in a checker so it can be seen.
+static void png(const char *path)
+{
+	enum { S = 3, W = UI_W * S, H = UI_H * S };
+	static unsigned char raw[H * (1 + W * 3)], z[H * (1 + W * 3) + 1024];
+	unsigned char *p = raw;
+	for (int y = 0; y < H; y++) {
+		*p++ = 0;
+		for (int x = 0; x < W; x++) {
+			int c = fb[(y / S) * UI_W + x / S];
+			unsigned v = c ? ui_palette[c] : (((x / 12) ^ (y / 12)) & 1 ? 0x505050 : 0x303030);
+			*p++ = v & 0xff; *p++ = v >> 8 & 0xff; *p++ = v >> 16 & 0xff;
+		}
+	}
+	uLongf zn = sizeof z;
+	compress2(z, &zn, raw, sizeof raw, 9);
+	FILE *f = fopen(path, "wb");
+	if (!f) { perror(path); return; }
+	fwrite("\x89PNG\r\n\x1a\n", 1, 8, f);
+	unsigned char ihdr[13] = {W >> 24 & 255, W >> 16 & 255, W >> 8 & 255, W & 255, H >> 24 & 255, H >> 16 & 255, H >> 8 & 255, H & 255, 8, 2, 0, 0, 0};
+	chunk(f, "IHDR", ihdr, 13);
+	chunk(f, "IDAT", z, zn);
+	chunk(f, "IEND", 0, 0);
+	fclose(f);
+}
+
+int main(int argc, char **argv)
+{
+	const char *dir = argc > 1 ? argv[1] : ".";
+	int pt = !(argc > 2 && !strcmp(argv[2], "en"));
+	ui_fb = fb;
+	struct ui_state st = {
+		.link = 1, .version = "0.2.0", .ssid = "Casa", .ip = "192.168.1.50", .clock = "14:32", .ra_user = "someone",
+		.rssi = -52, .ra_points = 1234, .ra_games = 19, .games_total = 35, .lang = pt, .lang_name = pt ? "Português (Brasil)" : "English",
+		.nets = {{"Casa", 4, 1}, {"Casa_5G", 3, 1}, {"Vizinho", 2, 1}, {"Café Wi-Fi", 2, 0}, {"Escritório", 1, 1}}, .nnets = 5,
+		.field_label = pt ? "Senha de Casa" : "Password for Casa", .field = "********", .key_row = 1, .key_col = 4,
+		.saves = {{"DAYTONA", 2, "14/12 10:12"}, {"GUARDIAN", 4, "13/12 22:40"}, {"NIGHTS", 3, "13/12 21:05"},
+		          {"PANZER SAGA", 9, "11/12 19:30"}, {"SEGARALLY", 2, "09/12 18:02"}, {"KOF97", 1, "13/12 20:15"}},
+		.nsaves = 6, .save_bytes = 327680, .qr = qr_sample, .qr_n = QR_SAMPLE_N,
+	};
+	static const char *const games[] = {"Daytona USA", "Guardian Heroes", "NiGHTS into Dreams...", "Panzer Dragoon Saga",
+	                                    "Radiant Silvergun", "Sega Rally Championship", "Sonic R", "The King of Fighters '97", "Virtua Fighter 2"};
+	static const char *const main_pt[] = {"Escolher jogo", "Tocador de CD", "Rodar CD do drive", "Rodar binário", "Console serial"};
+	static const char *const main_en[] = {"Select game", "CD player", "Run CD from drive", "Run binary", "Serial console"};
+	struct ui_hint list_hints[4] = {{H_A, 0, pt ? "Entrar" : "Enter"}, {H_KEY, "START", "Link"}};
+	struct ui_hint game_hints[4] = {{H_A, 0, pt ? "Jogar" : "Play"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Página" : "Page"}, {H_KEY, "START", "Link"}};
+	struct ui_hint link_hints[4] = {{H_A, 0, pt ? "Escolher" : "Choose"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
+	struct ui_hint key_hints[4] = {{H_A, 0, pt ? "Digitar" : "Type"}, {H_B, 0, pt ? "Apagar" : "Delete"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "START", "OK"}};
+	static const char *const names[UI_SCREENS] = {"0-menu", "1-games", "2-link", "3-wifi", "4-retroachievements", "5-saves", "6-keyboard", "7-settings"};
+	for (int s = 0; s < UI_SCREENS; s++) {
+		char path[512];
+		memset(fb, 0, sizeof fb);
+		st.cur = 0;
+		if (s == UI_LIST) {
+			st.title = "SAROO", st.right = "v0.9", st.icon = S_CART, st.n = 5;
+			for (int i = 0; i < 5; i++) st.items[i] = pt ? main_pt[i] : main_en[i], st.marks[i] = 0;
+			memcpy(st.hints, list_hints, sizeof st.hints);
+		} else if (s == UI_GAMES) {
+			st.title = pt ? "Jogos no cartão" : "Games on the card", st.right = "1/4", st.icon = S_DISC, st.n = 8;
+			st.serial = "MK-81005", st.achievements = 12, st.cover = 1;
+			for (int i = 0; i < 8; i++) st.items[i] = games[i], st.marks[i] = i == 4 ? 1 : 2;
+			memcpy(st.hints, game_hints, sizeof st.hints);
+		} else memcpy(st.hints, s == UI_KEYBOARD ? key_hints : link_hints, sizeof st.hints);
+		ui_draw(s, &st);
+		if (s == UI_GAMES) {
+			const char *t = pt ? "capa do jogo" : "the game's cover";
+			ui_text(UI_COVER_X + (UI_COVER_W - ui_text_w(t)) / 2, UI_COVER_Y + UI_COVER_H / 2 - 8, t, P_SOFT);
+		}
+		snprintf(path, sizeof path, "%s/%s.png", dir, names[s]);
+		png(path);
+	}
+	return 0;
+}

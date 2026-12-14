@@ -25,6 +25,7 @@
 #include "cart.h"
 #include "popup.h"
 #include "ra.h"
+#include "menu_link.h"
 #include "rc_client.h"
 
 static const uint32_t AGENT_SS = 0x02F00000, AGENT_MCU = 0x61F00000;
@@ -202,7 +203,9 @@ static void on_event(const rc_client_event_t *event, rc_client_t *) {
 static bool agent_there(uint32_t &launches) {
     uint8_t literal[4], ctl[28];
     if (!cart_take(2000)) return false;
-    bool ok = cart_read(SS_LITERAL, literal, 4) && be32(literal) == AGENT_SS && cart_read(AGENT_MCU + CTL, ctl, sizeof ctl) && !memcmp(ctl, "SLAG", 4);
+    // ssfirm v0.9: the SAROO points its literal at the agent. The SAROO Link's menu places the agent itself.
+    bool ok = cart_read(SS_LITERAL, literal, 4) && (be32(literal) == AGENT_SS || menu_link_there()) && cart_read(AGENT_MCU + CTL, ctl, sizeof ctl) &&
+              !memcmp(ctl, "SLAG", 4);
     cart_give();
     if (!ok) set_status("waiting for the SAROO to place its agent (Saturn firmware other than ssfirm v0.9?)");
     launches = ok ? be32(ctl + CTL_LAUNCHES - CTL) : 0;
@@ -316,6 +319,7 @@ static void do_login(const String &user, const String &password, const String &t
     prefs.putString("token", info->token);
     xSemaphoreTake(state_lock, portMAX_DELAY);
     pub.user = info->display_name;
+    pub.score = info->score + info->score_casual;
     xSemaphoreGive(state_lock);
     set_status(String("logged in as ") + info->display_name);
 }
@@ -356,6 +360,7 @@ static void ra_task(void *) {
             rc_client_logout(rc);
             xSemaphoreTake(state_lock, portMAX_DELAY);
             pub.user = "";
+            pub.score = 0;
             xSemaphoreGive(state_lock);
             launches = 0xFFFFFFFF;
             Preferences prefs;

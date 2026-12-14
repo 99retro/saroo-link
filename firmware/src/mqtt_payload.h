@@ -10,6 +10,7 @@ struct RaState {
     uint32_t unlocked = 0, total = 0, points = 0, unlocks = 0;  // unlocks: achievements unlocked since power on
     String unlock_title, unlock_description;
     uint32_t unlock_points = 0;
+    uint32_t score = 0;  // the account's points, hardcore and softcore together (the menu on the TV)
 };
 
 inline String number(uint32_t n) { return String(std::to_string(n).c_str()); }

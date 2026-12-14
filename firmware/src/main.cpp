@@ -34,6 +34,7 @@
 #include <mbedtls/platform.h>
 #include "popup.h"
 #include "saturn.h"
+#include "menu_link.h"
 #include "ra.h"
 #include "saves.h"
 #include "ui.h"
@@ -490,6 +491,12 @@ static void page_saturn() {  // POST action=reset | launch&name=Daytona | press&
     done();
 }
 
+void link_restart(const char *why) { restart(why); }
+String link_copy_saves() {
+    copy_saves();
+    return saves_note;
+}
+
 static void page_saves() {
     copy_saves();
     done();
@@ -590,6 +597,7 @@ void setup() {
     games_begin();
     popup_begin();
     saturn_begin();
+    menu_link_begin();
     char id[7];
     snprintf(id, sizeof id, "%06llx", ESP.getEfuseMac() >> 24);
     mqtt_begin(id);
@@ -603,7 +611,7 @@ void setup() {
 // On the TV: the bottom line of the SAROO's menu says where the Link is (fw-link: tv, at most 40 characters).
 static void tell_tv() {
     static uint32_t next;
-    if (!cart_ready || millis() < next) return;
+    if (!cart_ready || millis() < next || menu_link_there()) return;  // the SAROO Link's menu shows it on its own
     next = millis() + 5000;
     String text = tv_wanted.length() ? tv_wanted : setup_ap ? String("SAROO Link: join Wi-Fi \"SAROO Link\"") : "SAROO Link  http://" + WiFi.localIP().toString();
     if (text == tv_told || !cart_take(0)) return;
