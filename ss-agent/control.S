@@ -117,15 +117,15 @@ plong:				! r0-r3 only
 
 gpad:				! a C function to its caller: r4 = where the getter puts the reading's address
 	sts.l	pr, @-r15
-	mov.l	.greal, r0
-	mov.l	@r0, r0
+	mov.l	.gbut, r0
+	mov.l	@(gpad_real - buttons, r0), r0
 	jsr	@r0
 	mov.l	r4, @-r15
 	mov.l	@r15+, r4
 	lds.l	@r15+, pr
 	mov.l	@r4, r1		! the reading's address. The getter's r0 tells nothing (0 after a good reading too:
 	mov	r1, r0		! 14/12/2026, Daytona never saw START), and a call with no new reading leaves the
-	tst	#1, r0		! caller's word as it was: only a halfword's address in work RAM-H is used
+	tst	#3, r0		! caller's word as it was: only a long's address in work RAM-H is used
 	bf	9f
 	shlr16	r0
 	shlr8	r0
@@ -133,14 +133,15 @@ gpad:				! a C function to its caller: r4 = where the getter puts the reading's 
 	bf	9f
 	mov.l	.gbut, r2
 	mov.l	@r2, r2
-	not	r2, r2
-	mov.w	@r1, r3
+	swap.w	r2, r0
+	or	r0, r2		! SGL's reading: data, then push (just pressed), both active low. Menus go by push
+	not	r2, r2		! (Daytona's title ignored START held in data). ponytail: push stays down while the
+	mov.l	@r1, r3		! button is held, so a menu may take a held press more than once; edge if that bites
 	and	r2, r3
-	mov.w	r3, @r1
+	mov.l	r3, @r1
 9:	rts
 	nop
 	.balign 4
-.greal:		.long gpad_real + THROUGH
 .gbut:		.long buttons + THROUGH
 
 	.org 0x100

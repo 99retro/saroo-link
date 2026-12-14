@@ -106,7 +106,7 @@ _start:
 	callf	plong
 	expect	13, target, 0
 	put	gpad_real, getter	! gpad: the game's getter, with the Link's START cleared in its reading
-	put	reading2, 0x0000ffff
+	put	reading2, 0xffffffff
 	put	buttons, 0x00000800
 	mov.l	3f, r4
 	callf	gpad
@@ -114,27 +114,27 @@ _start:
 	nop
 	.balign 4
 3:	.long	out
-4:	expect	14, reading2, 0x0000f7ff
-	expect	15, out, reading2 + 2
+4:	expect	14, reading2, 0xf7fff7ff
+	expect	15, out, reading2
 	put	getter_ret, 0		! a good reading returns 0 too: still pressed
-	put	reading2, 0x0000ffff
+	put	reading2, 0xffffffff
 	mov.l	7f, r4
 	callf	gpad
 	bra	8f
 	nop
 	.balign 4
 7:	.long	out
-8:	expect	17, reading2, 0x0000f7ff
+8:	expect	17, reading2, 0xf7fff7ff
 	put	getter_ret, 2		! no new reading (*r4 left as it was): an odd word, or one outside work RAM-H,
-	put	reading2, 0x0000ffff	! is not used
-	put	out, reading2 + 3
+	put	reading2, 0xffffffff	! is not used
+	put	out, reading2 + 2
 	mov.l	7f, r4
 	callf	gpad
 	bra	8f
 	nop
 	.balign 4
 7:	.long	out
-8:	expect	18, reading2, 0x0000ffff
+8:	expect	18, reading2, 0xffffffff
 	put	out, 0x02000000
 	mov.l	5f, r4
 	bra	6f
@@ -142,7 +142,7 @@ _start:
 	.balign 4
 5:	.long	out
 6:	callf	gpad
-	expect	16, reading2, 0x0000ffff
+	expect	16, reading2, 0xffffffff
 	mov	#0, r4			! pass (reset never returns: not run here)
 	mov	#1, r3
 	trapa	#0x11
@@ -153,7 +153,7 @@ reading:	.long 0
 got:		.long 0
 target:		.long 0
 watched:	.long 0x12345678
-reading2:	.long 0			! the getter's reading: a halfword (the long's top half here, big-endian)
+reading2:	.long 0			! the getter's reading: data (top half), push
 out:		.long 0
 getter_ret:	.long 1
 
@@ -170,4 +170,4 @@ getter:				! fake SGL getter: *r4 = &reading2 and returns getter_ret; 2: no read
 	mov	#0, r0
 	.balign 4
 1:	.long	getter_ret
-3:	.long	reading2 + 2
+3:	.long	reading2
