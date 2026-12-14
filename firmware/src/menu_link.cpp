@@ -10,6 +10,7 @@
 #include <time.h>
 #include <vector>
 #include "cart.h"
+#include "drive.h"
 #include "files.h"
 #include "games_list.h"
 #include "qrcode.h"
@@ -104,6 +105,25 @@ static void put_state(bool force) {
     if (force || ra.user != last_user) {
         if (put_qr(OFF(profile), ra.user.length() ? "https://retroachievements.org/user/" + ra.user : "")) last_user = ra.user;
     }
+}
+
+// Google Drive for its tab: the state, and the sign-in page as a QR while a code waits to be typed.
+static void put_drive(bool force) {
+    static mail_drive last;
+    static bool qr_shown;
+    mail_drive d = {};
+    DriveView v = drive_view();
+    put32((uint8_t *)&d.state, v.state);
+    put32((uint8_t *)&d.copies, v.copies);
+    strlcpy(d.code, v.code.c_str(), sizeof d.code);
+    strlcpy(d.account, v.account.c_str(), sizeof d.account);
+    strlcpy(d.busy, v.busy.c_str(), sizeof d.busy);
+    strlcpy(d.error, v.error.c_str(), sizeof d.error);
+    if (v.last.length() >= 16)  // Google's "2026-12-14T15:04:05.000Z"; the Link keeps no time zone
+        snprintf(d.last, sizeof d.last, "%s/%s %s UTC", v.last.substring(8, 10).c_str(), v.last.substring(5, 7).c_str(), v.last.substring(11, 16).c_str());
+    if ((force || memcmp(&d, &last, sizeof d)) && wr(OFF(drive), &d, sizeof d)) last = d;
+    bool code = v.state == DRIVE_CODE;
+    if ((force || code != qr_shown) && put_qr(OFF(drive_qr), code ? "https://www.google.com/device" : "")) qr_shown = code;
 }
 
 // Which games of the SAROO's list (IMGINFO: the category on the TV) have achievements: the folder of each.
@@ -244,6 +264,14 @@ static void handle(uint32_t seq, uint32_t req, uint32_t lang, const char *a, con
         answer(seq, 0, pt ? "Saiu da conta." : "Signed out.");
     } else if (req == REQ_SAVES) {
         answer(seq, 0, list_saves(pt));
+    } else if (req == REQ_DRIVE) {
+        String what = a;
+        if (what == "connect") drive_connect();
+        else if (what == "disconnect") drive_disconnect();
+        else if (what == "sync") link_copy_saves(), drive_sync();  // the card's saves as they are now, then up
+        answer(seq, 0, what == "connect" ? (pt ? "Pedindo um código ao Google..." : "Asking Google for a code...")
+                       : what == "disconnect" ? (pt ? "Drive desconectado; as cópias ficam lá." : "Drive disconnected; the copies stay there.")
+                                              : (pt ? "Copiando os saves pro Drive..." : "Sending the saves to the Drive..."));
     } else if (req == REQ_LANG) {
         bool ok = lang < 14 && config_set("lang_id", String(lang));  // language.c has 14
         logf("menu: lang_id %lu %s", (unsigned long)lang, ok ? "saved on the card" : "NOT saved");
@@ -277,7 +305,7 @@ static void poll() {
         if (lang_checked) logf("menu: saroocfg.txt has a lang_id (English put there if it had none)");
     }
     bool fresh = !was;
-    if (fresh || polls % 4 == 0) put_state(fresh);
+    if (fresh || polls % 4 == 0) put_state(fresh), put_drive(fresh);
     if (fresh || polls % 8 == 0) put_games(fresh);
     polls++;
     uint32_t seq = be32(head + OFF(req_seq));

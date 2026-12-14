@@ -52,6 +52,7 @@
 "dr-error": "Não conectado",
 "dr-on": "Conectado como %s",
 "dr-type": "No celular ou no computador, abra este endereço e digite o código:",
+"dr-scan": "ou aponte a câmera do celular aqui",
 "dr-left": "Vale por mais %s minutos. Esta página percebe sozinha quando você terminar.",
 "dr-connect": "Conectar",
 "dr-sync": "Enviar agora",

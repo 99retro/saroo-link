@@ -59,6 +59,7 @@ int main(int argc, char **argv)
 	struct ui_state st = {
 		.link = 1, .version = "0.2.0", .ssid = "Casa", .ip = "192.168.1.50", .clock = "14:32", .ra_user = "someone",
 		.rssi = -52, .ra_points = 1234, .ra_games = 19, .games_total = 35, .lang = pt, .lang_name = pt ? "Português (Brasil)" : "English",
+		.drive_state = 2, .drive_code = "FTZ-SQQ-WKQF", .drive_account = "someone@gmail.com", .drive_last = "14/12 15:04 UTC", .drive_copies = 7, .drive_busy = "",
 		.nets = {{"Casa", 4, 1}, {"Casa_5G", 3, 1}, {"Vizinho", 2, 1}, {"Café Wi-Fi", 2, 0}, {"Escritório", 1, 1}}, .nnets = 5,
 		.field_label = pt ? "Senha de Casa" : "Password for Casa", .field = "********", .key_row = 1, .key_col = 4,
 		.saves = {{"DAYTONA", 2, "14/12 10:12"}, {"GUARDIAN", 4, "13/12 22:40"}, {"NIGHTS", 3, "13/12 21:05"},
@@ -73,7 +74,7 @@ int main(int argc, char **argv)
 	struct ui_hint game_hints[4] = {{H_A, 0, pt ? "Jogar" : "Play"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Página" : "Page"}, {H_KEY, "START", "Link"}};
 	struct ui_hint link_hints[4] = {{H_A, 0, pt ? "Escolher" : "Choose"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
 	struct ui_hint key_hints[4] = {{H_A, 0, pt ? "Digitar" : "Type"}, {H_B, 0, pt ? "Apagar" : "Delete"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "START", "OK"}};
-	static const char *const names[UI_SCREENS] = {"0-menu", "1-games", "2-link", "3-wifi", "4-retroachievements", "5-saves", "6-keyboard", "7-settings"};
+	static const char *const names[UI_SCREENS] = {"0-menu", "1-games", "2-link", "3-wifi", "4-retroachievements", "5-saves", "6-keyboard", "7-settings", "8-drive"};
 	for (int s = 0; s < UI_SCREENS; s++) {
 		char path[512];
 		memset(fb, 0, sizeof fb);
@@ -87,6 +88,9 @@ int main(int argc, char **argv)
 			st.serial = "MK-81005", st.achievements = 12, st.cover = 1;
 			for (int i = 0; i < 8; i++) st.items[i] = games[i], st.marks[i] = i == 4 ? 1 : 2;
 			memcpy(st.hints, game_hints, sizeof st.hints);
+		} else if (s == UI_DRIVE) {
+			struct ui_hint h[4] = {{H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
+			memcpy(st.hints, h, sizeof st.hints);
 		} else memcpy(st.hints, s == UI_KEYBOARD ? key_hints : link_hints, sizeof st.hints);
 		ui_draw(s, &st);
 		if (s == UI_GAMES) {
@@ -95,6 +99,15 @@ int main(int argc, char **argv)
 		}
 		snprintf(path, sizeof path, "%s/%s.png", dir, names[s]);
 		png(path);
+		if (s == UI_DRIVE) {  // and once signed in
+			st.drive_state = 3;
+			struct ui_hint h[4] = {{H_A, 0, pt ? "Copiar agora" : "Back up now"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}, {H_KEY, "X", pt ? "Sair" : "Sign out"}};
+			memcpy(st.hints, h, sizeof st.hints);
+			memset(fb, 0, sizeof fb);
+			ui_draw(s, &st);
+			snprintf(path, sizeof path, "%s/8-drive-on.png", dir);
+			png(path);
+		}
 	}
 	return 0;
 }

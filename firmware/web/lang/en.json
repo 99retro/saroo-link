@@ -52,6 +52,7 @@
 "dr-error": "Not connected",
 "dr-on": "Connected as %s",
 "dr-type": "On a phone or a computer, open this address and type the code:",
+"dr-scan": "or point the phone's camera here",
 "dr-left": "Good for %s more minutes. This page notices by itself when you are done.",
 "dr-connect": "Connect",
 "dr-sync": "Send now",

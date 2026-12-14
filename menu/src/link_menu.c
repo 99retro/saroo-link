@@ -242,6 +242,7 @@ static int tick(void)
 	u32 sum = alive + bars(st.rssi) * 7, *p = (u32 *)&mb->flags;
 	for (int i = 0; i < 0x80 / 4; i++)
 		if (i != 1) sum = sum * 31 + p[i];  // all but the signal (it moves all the time; its bars count)
+	for (u32 *q = (u32 *)&mb->drive; q < (u32 *)(&mb->drive + 1); q++) sum = sum * 31 + *q;
 	if (screen == UI_GAMES)
 		for (int i = 0; i < st.n; i++) sum = sum * 31 + mb->games[page * PAGE_ITEMS + first + i];
 	if (sum == last_sum) return 0;
@@ -467,15 +468,15 @@ static int keyboard(const char *label, char *out, int max, int secret)
 	}
 }
 
-enum { TAB_LINK, TAB_WIFI, TAB_RA, TAB_SAVES, TAB_SETTINGS, TABS };
-static const int tab_screen[TABS] = {UI_LINK, UI_WIFI, UI_RA, UI_SAVES, UI_SETTINGS};
-static const int tab_mail[TABS] = {SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES, SCREEN_MENU};
+enum { TAB_LINK, TAB_WIFI, TAB_RA, TAB_SAVES, TAB_DRIVE, TAB_SETTINGS, TABS };
+static const int tab_screen[TABS] = {UI_LINK, UI_WIFI, UI_RA, UI_SAVES, UI_DRIVE, UI_SETTINGS};
+static const int tab_mail[TABS] = {SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES, SCREEN_MENU, SCREEN_MENU};
 
 static void fill_tab(int tab)
 {
 	st.qr_n = 0;
-	struct mail_qr *q = tab == TAB_LINK ? &mb->web : &mb->profile;
-	u32 qn = !alive ? 0 : tab == TAB_LINK ? RD(web.n) : tab == TAB_RA ? RD(profile.n) : 0;
+	struct mail_qr *q = tab == TAB_LINK ? &mb->web : tab == TAB_DRIVE ? &mb->drive_qr : &mb->profile;
+	u32 qn = !alive ? 0 : tab == TAB_LINK ? RD(web.n) : tab == TAB_RA ? RD(profile.n) : tab == TAB_DRIVE ? RD(drive_qr.n) : 0;
 	if (qn && qn * qn <= MAIL_QR) st.qr = q->m, st.qr_n = qn;
 	st.nnets = alive ? RD(nnets) : 0;
 	if (st.nnets > MAIL_NETS) st.nnets = MAIL_NETS;
@@ -494,6 +495,11 @@ static void fill_tab(int tab)
 		st.saves[i].when = mb->saves[i].when;
 		st.saves[i].blocks = mb->saves[i].blocks;
 	}
+	struct mail_drive *d = &mb->drive;
+	d->code[15] = d->account[47] = d->last[19] = d->busy[11] = d->error[47] = 0;
+	st.drive_state = alive ? (int)RD(drive.state) : DRIVE_OFF;
+	st.drive_copies = RD(drive.copies);
+	st.drive_code = d->code, st.drive_account = d->account, st.drive_last = d->last, st.drive_busy = d->busy, st.drive_error = d->error;
 	int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : 0;
 	if (st.cur >= n) st.cur = n ? n - 1 : 0;
 	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
@@ -501,8 +507,13 @@ static void fill_tab(int tab)
 	if (tab == TAB_RA) hint(0, H_A, 0, st.ra_user ? "Sign out" : "Sign in", st.ra_user ? "Sair" : "Entrar");
 	if (tab == TAB_SAVES) hint(0, H_A, 0, "Copy to the Link", "Copiar pro Link");
 	if (tab == TAB_SETTINGS) hint(0, H_A, 0, "Change", "Trocar");
-	hint(tab == TAB_LINK ? 0 : 1, H_C, 0, "Back", "Voltar");
-	hint(tab == TAB_LINK ? 1 : 2, H_KEY, "L R", "Tab", "Aba");
+	int drive_on = st.drive_state == DRIVE_ON, drive_off = st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR;
+	if (tab == TAB_DRIVE && drive_on) hint(0, H_A, 0, "Back up now", "Copiar agora");
+	if (tab == TAB_DRIVE && drive_off) hint(0, H_A, 0, "Connect", "Conectar");
+	int first = tab == TAB_LINK || (tab == TAB_DRIVE && !drive_on && !drive_off) ? 0 : 1;
+	hint(first, H_C, 0, "Back", "Voltar");
+	hint(first + 1, H_KEY, "L R", "Tab", "Aba");
+	if (tab == TAB_DRIVE && drive_on) hint(first + 2, H_KEY, "X", "Sign out", "Sair");
 }
 
 static void enter_tab(int tab)
@@ -533,6 +544,10 @@ static void act(int tab)
 		for (unsigned i = 0; i < sizeof b; i++) b[i] = 0;  // the password stays only in the mailbox, until the Link takes it
 	} else if (tab == TAB_SAVES) {
 		ask(REQ_SAVES, 0, 0, T("Copying the saves...", "Copiando os saves..."));
+	} else if (tab == TAB_DRIVE && st.drive_state == DRIVE_ON) {
+		ask(REQ_DRIVE, "sync", 0, T("Sending the saves to the Drive...", "Copiando os saves pro Drive..."));
+	} else if (tab == TAB_DRIVE && (st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR)) {
+		ask(REQ_DRIVE, "connect", 0, T("Asking Google for a code...", "Pedindo um código ao Google..."));
 	}
 }
 
@@ -578,6 +593,9 @@ static void link_screens(void)
 			ui_draw_rows(screen, &st);
 		} else if (BUTTON_DOWN(c, PAD_A)) {
 			act(tab);
+			draw = 2;
+		} else if (tab == TAB_DRIVE && BUTTON_DOWN(c, PAD_X) && st.drive_state == DRIVE_ON) {
+			ask(REQ_DRIVE, "disconnect", 0, T("Disconnecting the Drive...", "Desconectando o Drive..."));
 			draw = 2;
 		}
 	}

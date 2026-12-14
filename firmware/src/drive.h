@@ -12,3 +12,9 @@ void drive_restore(const String &id);    // one of the listed copies back onto t
 // code, url and expires (seconds left) while the owner has to type the code; busy: "", "sending", "listing" or
 // "restoring"; last: when the newest copy went up, as Google tells it (UTC).
 String drive_json();
+// The same for the TV's menu (menu_link.cpp): state as drive_json's names, in their order (link_mail.h DRIVE_*).
+struct DriveView {
+    int state, copies;
+    String code, account, last, busy, error;
+};
+DriveView drive_view();

@@ -324,6 +324,19 @@ void drive_restore(const String &id) {
     show(restore_id, id);
 }
 
+DriveView drive_view() {
+    DriveView v;
+    v.state = state;
+    v.busy = busy;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    v.code = state == CODE ? user_code : String();
+    v.account = account, v.last = last, v.error = problem;
+    v.copies = 0;
+    for (int i = versions.indexOf("\"id\""); i >= 0; i = versions.indexOf("\"id\"", i + 1)) v.copies++;
+    xSemaphoreGive(lock);
+    return v;
+}
+
 String drive_json() {
     static const char *const names[] = {"off", "asking", "code", "on", "error"};
     State now = state;

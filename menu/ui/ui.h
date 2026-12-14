@@ -33,7 +33,7 @@ void ui_qr(int x, int y, const unsigned char *m, int n, int scale);  // m: n*n, 
 
 // What the screens show. The menu fills it from its own menus and from the Link.
 #define UI_ROWS 8
-enum { UI_LIST, UI_GAMES, UI_LINK, UI_WIFI, UI_RA, UI_SAVES, UI_KEYBOARD, UI_SETTINGS, UI_SCREENS };
+enum { UI_LIST, UI_GAMES, UI_LINK, UI_WIFI, UI_RA, UI_SAVES, UI_KEYBOARD, UI_SETTINGS, UI_DRIVE, UI_SCREENS };
 enum { H_A = 1, H_B, H_C, H_KEY };  // a footer hint: one of the pad's buttons, or a key with its name (START, L/R)
 struct ui_hint { int button; const char *key, *text; };
 struct ui_net { const char *ssid; int level; int lock; };
@@ -53,6 +53,8 @@ struct ui_state {
 	struct ui_hint hints[4]; const char *status;  // the footer; status (when there is one) takes its place
 	int lang;                 // 0 English, 1 Portuguese (the Link's own texts)
 	const char *lang_name;    // the SAROO's language, in itself
+	// Google Drive: state as link_mail.h's DRIVE_*; code while one waits to be typed (the QR is the page's)
+	int drive_state, drive_copies; const char *drive_code, *drive_account, *drive_last, *drive_busy, *drive_error;
 };
 
 void ui_draw(int screen, const struct ui_state *st);       // the whole screen

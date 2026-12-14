@@ -112,23 +112,25 @@ static void game_info(const struct ui_state *st)
 // The Link's screens share a row of tabs: L and R go from one to the next.
 static void tabs(int on)
 {
-	static const char *const en[] = {"Link", "Wi-Fi", "Trophies", "Saves", "Settings"};
-	static const char *const pt[] = {"Link", "Wi-Fi", "Conquistas", "Saves", "Ajustes"};
+	static const char *const en[] = {"Link", "Wi-Fi", "Trophies", "Saves", "Drive", "Settings"};
+	static const char *const pt[] = {"Link", "Wi-Fi", "Conquistas", "Saves", "Drive", "Ajustes"};
 	int x = 8;
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 6; i++) {
 		const char *t = lang ? pt[i] : en[i];
-		int w = ui_text_w(t) + 12;
+		int w = ui_text_w(t) + 8;
 		ui_key(x, PANEL_Y - 2, w, 17, i == on);
 		ui_text(x + 7, PANEL_Y - 2, t, i == on ? P_GOLD : P_PALE);
-		x += w + 3;
+		x += w + 2;
 	}
 }
 
-static void line(int y, const char *name, const char *value, int c)
+static void line_w(int y, const char *name, const char *value, int c, int w)
 {
 	ui_text(18, y, name, P_SOFT);
-	ui_text_fit(96, y, value, c, 112);
+	ui_text_fit(96, y, value, c, w);
 }
+
+static void line(int y, const char *name, const char *value, int c) { line_w(y, name, value, c, 112); }  // room for a QR
 
 // A QR at the panel's right, with a line under it centred on it but never past the panel's edge.
 static void qr(const struct ui_state *st, const char *caption)
@@ -264,10 +266,47 @@ static void settings_rows(const struct ui_state *st)
 
 static void settings_screen(const struct ui_state *st)
 {
-	tabs(4);
+	tabs(5);
 	panel(TAB_Y, TAB_H, S_SYSTEM, T("Settings", "Ajustes"), 0);
 	ui_screen(12, TAB_Y + 26, 296, TAB_H - 30);
 	settings_rows(st);
+}
+
+// Google Drive: sign in with a code typed on a phone (the QR opens the page), then the copies go up by themselves.
+static void drive_screen(const struct ui_state *st)
+{
+	char n[16];
+	int y = TAB_Y + 30;
+	tabs(4);
+	panel(TAB_Y, TAB_H, S_SAVE, "Google Drive", st->drive_state == 3 ? T("connected", "conectado") : 0);
+	switch (st->drive_state) {
+	case 2:  // DRIVE_CODE
+		ui_text(18, y, T("On a phone, open", "No celular, abra"), P_SOFT); y += ROW;
+		ui_text(18, y, "google.com/device", P_PALE); y += ROW + 4;
+		ui_text(18, y, T("and type this code:", "e digite este código:"), P_SOFT); y += ROW + 4;
+		ui_frame(16, y, 150, 22, P_FIELD, P_BLACK, P_K1, 1);
+		ui_text(24, y + 2, st->drive_code ? st->drive_code : "", P_GOLD); y += 30;
+		ui_text(18, y, T("Waiting for Google...", "Esperando o Google..."), P_K0);
+		qr(st, T("scan to open", "aponte a câmera"));
+		break;
+	case 3:  // DRIVE_ON
+		snprintf(n, sizeof n, "%d", st->drive_copies);
+		line_w(y, T("Account", "Conta"), st->drive_account && st->drive_account[0] ? st->drive_account : "Google", P_GOLD, 206); y += ROW + 3;
+		line_w(y, T("Last copy", "Atualizado"), st->drive_last && st->drive_last[0] ? st->drive_last : "-", P_PALE, 206); y += ROW + 3;
+		line_w(y, T("Copies", "Cópias"), n, P_PALE, 206); y += ROW + 3;
+		if (st->drive_busy && st->drive_busy[0]) { line_w(y, T("Now", "Agora"), st->drive_busy, P_A, 206); y += ROW + 3; }
+		ui_text_fit(18, y + 4, T("A copy goes up when a game starts", "Uma cópia sobe quando um jogo abre"), P_K0, 284); y += ROW;
+		ui_text_fit(18, y + 4, T("with saves that changed. The newest 30 stay.", "com saves novos. Ficam as 30 mais novas."), P_K0, 284);
+		break;
+	case 1:  // DRIVE_ASKING
+		ui_text(18, y, T("Asking Google for a code...", "Pedindo um código ao Google..."), P_PALE);
+		break;
+	default:  // DRIVE_OFF, DRIVE_ERROR
+		if (st->drive_state == 4) { ui_text_fit(18, y, st->drive_error && st->drive_error[0] ? st->drive_error : T("Something went wrong.", "Algo deu errado."), P_BAD, 284); y += ROW + 6; }
+		ui_text_fit(18, y, T("Copies of your saves in your Google Drive,", "Cópias dos seus saves no seu Google Drive,"), P_PALE, 284); y += ROW;
+		ui_text_fit(18, y, T("sent by themselves, in a folder SAROO Link.", "enviadas sozinhas, numa pasta SAROO Link."), P_PALE, 284); y += ROW + 6;
+		ui_text_fit(18, y, T("The Link sees only the files it puts there.", "O Link só vê os arquivos que ele mesmo põe lá."), P_K0, 284);
+	}
 }
 
 // Only the header (clock, signal, address): what the Link changes while a screen is up.
@@ -315,6 +354,7 @@ void ui_draw(int screen, const struct ui_state *st)
 	case UI_RA: ra_screen(st); break;
 	case UI_SAVES: saves_screen(st); break;
 	case UI_SETTINGS: settings_screen(st); break;
+	case UI_DRIVE: drive_screen(st); break;
 	case UI_KEYBOARD:
 		panel(PANEL_Y, PANEL_H, S_NET, st->field_label, 0);
 		keyboard_rows(st);
