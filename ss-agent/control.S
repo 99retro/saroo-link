@@ -125,7 +125,7 @@ gpad:				! a C function to its caller: r4 = where the getter puts the reading's 
 	lds.l	@r15+, pr
 	mov.l	@r4, r1		! the reading's address. The getter's r0 tells nothing (0 after a good reading too:
 	mov	r1, r0		! 14/12/2026, Daytona never saw START), and a call with no new reading leaves the
-	tst	#3, r0		! caller's word as it was: only a long's address in work RAM-H is used
+	tst	#1, r0		! caller's word as it was: only a halfword's address in work RAM-H is used
 	bf	9f
 	shlr16	r0
 	shlr8	r0
@@ -133,12 +133,13 @@ gpad:				! a C function to its caller: r4 = where the getter puts the reading's 
 	bf	9f
 	mov.l	.gbut, r2
 	mov.l	@r2, r2
-	swap.w	r2, r0
-	or	r0, r2		! SGL's reading: data, then push (just pressed), both active low. Menus go by push
-	not	r2, r2		! (Daytona's title ignored START held in data). ponytail: push stays down while the
-	mov.l	@r1, r3		! button is held, so a menu may take a held press more than once; edge if that bites
-	and	r2, r3
-	mov.l	r3, @r1
+	not	r2, r2		! the reading: data at +0 and, at +8, push (just pressed: one frame), active low.
+	mov.w	@r1, r3		! Daytona's title goes by push alone (START held in data did nothing there).
+	and	r2, r3		! ponytail: push stays down while the Link holds a button, so a menu may take a
+	mov.w	r3, @r1		! held press more than once; an edge if that bites
+	mov.w	@(8, r1), r0
+	and	r2, r0
+	mov.w	r0, @(8, r1)
 9:	rts
 	nop
 	.balign 4
