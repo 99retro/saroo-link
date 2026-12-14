@@ -116,9 +116,26 @@ _start:
 3:	.long	out
 4:	expect	14, reading2, 0x0000f7ff
 	expect	15, out, reading2 + 2
-	put	getter_ret, 0		! no reading: nothing touched
+	put	getter_ret, 0		! a good reading returns 0 too: still pressed
 	put	reading2, 0x0000ffff
-	put	out, 0
+	mov.l	7f, r4
+	callf	gpad
+	bra	8f
+	nop
+	.balign 4
+7:	.long	out
+8:	expect	17, reading2, 0x0000f7ff
+	put	getter_ret, 2		! no new reading (*r4 left as it was): an odd word, or one outside work RAM-H,
+	put	reading2, 0x0000ffff	! is not used
+	put	out, reading2 + 3
+	mov.l	7f, r4
+	callf	gpad
+	bra	8f
+	nop
+	.balign 4
+7:	.long	out
+8:	expect	18, reading2, 0x0000ffff
+	put	out, 0x02000000
 	mov.l	5f, r4
 	bra	6f
 	nop
@@ -141,15 +158,16 @@ out:		.long 0
 getter_ret:	.long 1
 
 	.section .test, "ax"
-getter:				! fake SGL getter: *r4 = &reading2, returns getter_ret
+getter:				! fake SGL getter: *r4 = &reading2 and returns getter_ret; 2: no reading, returns 0
 	mov.l	1f, r0
 	mov.l	@r0, r0
-	tst	r0, r0
+	cmp/eq	#2, r0
 	bt	2f
 	mov.l	3f, r1
+	rts
 	mov.l	r1, @r4
 2:	rts
-	nop
+	mov	#0, r0
 	.balign 4
 1:	.long	getter_ret
 3:	.long	reading2 + 2

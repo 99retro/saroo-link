@@ -117,18 +117,20 @@ plong:				! r0-r3 only
 
 gpad:				! a C function to its caller: r4 = where the getter puts the reading's address
 	sts.l	pr, @-r15
-	mov.l	r4, @-r15
 	mov.l	.greal, r0
 	mov.l	@r0, r0
 	jsr	@r0
-	nop
+	mov.l	r4, @-r15
 	mov.l	@r15+, r4
 	lds.l	@r15+, pr
-	tst	r0, r0		! 0: no reading this call, *r4 not written
-	bt	9f
-	mov.l	@r4, r1
-	tst	r1, r1
-	bt	9f
+	mov.l	@r4, r1		! the reading's address. The getter's r0 tells nothing (0 after a good reading too:
+	mov	r1, r0		! 14/12/2026, Daytona never saw START), and a call with no new reading leaves the
+	tst	#1, r0		! caller's word as it was: only a halfword's address in work RAM-H is used
+	bf	9f
+	shlr16	r0
+	shlr8	r0
+	cmp/eq	#6, r0
+	bf	9f
 	mov.l	.gbut, r2
 	mov.l	@r2, r2
 	not	r2, r2

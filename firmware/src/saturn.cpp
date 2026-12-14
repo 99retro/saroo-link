@@ -123,6 +123,7 @@ static bool poke(const char *arg) {
     unsigned long at, value, calls, peek;
     uint32_t before, left = 1, after;
     if (sscanf(arg, "%lx %lx %lu %lx", &at, &value, &calls, &peek) != 4) return logf("saturn: poke wants \"at value calls peek\""), false;
+    if (peek & 3) return logf("saturn: poke: peek %08lx is not a long's address (the SH-2 would stop on it)", peek), false;
     if (!place() || !moving(AGENT_CALLS)) return logf("saturn: poke: no game running"), false;
     bool ok = wr32(PEEK_AT, peek) && wr32(POKE_AT + 4, value) && wr32(POKE_AT + 8, 0) && wr32(POKE_AT, at) &&
               wr32(AGENT_HOOK, POKE) && wr32(AGENT_HOOK_ON, 1);
