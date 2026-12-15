@@ -22,7 +22,7 @@
 "sv-put-current": "Current copy to card",
 "sv-put-previous": "Previous copy to card",
 "sv-put-file": "A file to card",
-"sv-note": "Each game on the card has its own save area. A .BUP is one save, the file that save sites and tools such as Pseudo Saturn Kai use: take one of yours out, or put somebody else's into a game with \"+ .BUP\". The card is only changed with the SAROO's menu on the screen: a game that is running would write its own saves back over the change. A game that is not in this list yet has no area: start it once through the SAROO and come back to the menu. What the card had before each change stays on the Link as the previous copy.",
+"sv-note": "Each game on the card has its own save area. A .BUP is one save, the file that save sites and tools such as Pseudo Saturn Kai use: take one of yours out, or put somebody else's into a game with \"+ .BUP\". \"+ .BUP\" also takes an emulator's backup memory (Mednafen and Beetle Saturn's .bkr, Yabause and Kronos's bkram.bin, a backup cartridge's .bcr): every save in it goes in as a .BUP. The card is only changed with the SAROO's menu on the screen: a game that is running would write its own saves back over the change. A game that is not in this list yet has no area: start it once through the SAROO and come back to the menu. What the card had before each change stays on the Link as the previous copy.",
 "sv-sure-delete": "Delete %s from the card?",
 "sv-sure-restore": "Put a copy back on the card? Every game in it goes back to how it was in that copy.",
 "sv-done": "Done",
@@ -205,4 +205,5 @@
   "cheats-offline": "GitHub did not answer (this device needs the internet)",
   "cheats-pick": "pick the list for this disc:",
   "cheats-none": "no list with this game's name",
-  "cheats-got": "%s cheats added, all off: tick the ones you want and press Use them" }
+  "cheats-got": "%s cheats added, all off: tick the ones you want and press Use them",
+  "sv-bkr-none": "That emulator file has no saves in it." }

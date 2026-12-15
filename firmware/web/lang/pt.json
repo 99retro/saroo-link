@@ -22,7 +22,7 @@
 "sv-put-current": "Cópia atual no cartão",
 "sv-put-previous": "Cópia anterior no cartão",
 "sv-put-file": "Arquivo no cartão",
-"sv-note": "Cada jogo do cartão tem a sua área de saves. Um .BUP é um save só, o arquivo que os sites de saves e ferramentas como o Pseudo Saturn Kai usam: tire um seu, ou ponha o de outra pessoa num jogo com \"+ .BUP\". O cartão só é mexido com o menu do SAROO na tela: um jogo rodando gravaria os saves dele por cima da mudança. Jogo que ainda não aparece nesta lista não tem área: abra o jogo uma vez pelo SAROO e volte ao menu. O que o cartão tinha antes de cada mudança fica no Link como cópia anterior.",
+"sv-note": "Cada jogo do cartão tem a sua área de saves. Um .BUP é um save só, o arquivo que os sites de saves e ferramentas como o Pseudo Saturn Kai usam: tire um seu, ou ponha o de outra pessoa num jogo com \"+ .BUP\". O \"+ .BUP\" também aceita a memória de backup de um emulador (.bkr do Mednafen e do Beetle Saturn, bkram.bin do Yabause e do Kronos, .bcr de cartucho de backup): cada save dele entra como um .BUP. O cartão só é mexido com o menu do SAROO na tela: um jogo rodando gravaria os saves dele por cima da mudança. Jogo que ainda não aparece nesta lista não tem área: abra o jogo uma vez pelo SAROO e volte ao menu. O que o cartão tinha antes de cada mudança fica no Link como cópia anterior.",
 "sv-sure-delete": "Apagar %s do cartão?",
 "sv-sure-restore": "Devolver uma cópia ao cartão? Cada jogo dela volta a como estava nessa cópia.",
 "sv-done": "Feito",
@@ -205,4 +205,5 @@
   "cheats-offline": "o GitHub não respondeu (este aparelho precisa de internet)",
   "cheats-pick": "escolha a lista deste disco:",
   "cheats-none": "nenhuma lista com o nome deste jogo",
-  "cheats-got": "%s trapaças adicionadas, todas desligadas: marque as que quiser e toque em Usar" }
+  "cheats-got": "%s trapaças adicionadas, todas desligadas: marque as que quiser e toque em Usar",
+  "sv-bkr-none": "Esse arquivo de emulador não tem nenhum save." }

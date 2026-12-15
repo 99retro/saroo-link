@@ -270,10 +270,15 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         $("sv-pick").value = "";
         $("sv-pick").click();
       }
-      $("sv-pick").onchange = () => {
-        const body = new FormData();
-        body.append("file", $("sv-pick").files[0]);
-        act("/api/saves/upload?slot=" + slot, body);
+      $("sv-pick").onchange = async () => {
+        const file = $("sv-pick").files[0], saves = slot ? bkr_saves(new Uint8Array(await file.arrayBuffer())) : null;
+        // An emulator's backup memory: each save in it as a .BUP, one after the other
+        for (const one of saves || [file]) {
+          const body = new FormData();
+          body.append("file", one === file ? file : new Blob([bup_of(one)]), one === file ? file.name : one.text + ".BUP");
+          await act("/api/saves/upload?slot=" + slot, body);
+        }
+        if (saves && !saves.length) toast(t("sv-bkr-none"));
       };
       $("sv-whole").onclick = () => confirm(t("sv-sure-restore")) && pick(0);
       for (const from of ["current", "previous"]) $("sv-" + from).onclick = () => confirm(t("sv-sure-restore")) && act("/api/saves/restore", new URLSearchParams({from}));
@@ -849,6 +854,52 @@ function cheat_blocks(text) {
   return blocks;
 }
 const cheat_text = blocks => blocks.map(b => b.lines.map(l => (b.off ? "# " : "") + l).join("\n")).join("\n");
+// The saves in an emulator's backup memory (Mednafen and Beetle Saturn's .bkr, SSF's, a backup cartridge's .bcr;
+// Yabause and Kronos keep it with the data on the odd bytes), as the Saturn's BIOS lays it out: "BackUpRam Format"
+// first; blocks of 64 bytes (512 or 1024 on a cartridge); a save's first block +0x00 0x80000000, +0x04 name (11),
+// +0x0F language, +0x10 comment (10), +0x1A date, +0x1E bytes of data, +0x22 the numbers of its other blocks (16
+// bits each, 0 ends them), then the data; its other blocks go on after their first 4 bytes. null: not one of those.
+function bkr_saves(b) {
+  const magic = [..."BackUpRam Format"].map(c => c.charCodeAt(0)), has = (step, at) => magic.every((c, i) => b[at + i * step] == c);
+  const raw = has(1, 0) ? b : has(2, 1) ? b.filter((_, i) => i & 1) : null;
+  if (!raw) return null;
+  const size_of = raw.length <= 0x8000 ? 0x40 : raw.length <= 0x80000 ? 0x200 : 0x400, blocks = raw.length / size_of | 0, saves = [];
+  const be16 = (p, i) => p[i] << 8 | p[i + 1], be32 = (p, i) => (p[i] << 24 | p[i + 1] << 16 | p[i + 2] << 8 | p[i + 3]) >>> 0;
+  const block = n => raw.subarray(n * size_of, n * size_of + size_of);
+  for (let n = 2; n < blocks; n++) {
+    const f = block(n), size = be32(f, 0x1e), list = [], stream = Array.from(f.subarray(0x22));
+    if (be32(f, 0) != 0x80000000) continue;
+    let at = 0, used = 0;
+    const more = need => {
+      while (stream.length < need) {
+        const k = list[used++];
+        if (!(k >= 2 && k < blocks)) throw new Error("damaged");
+        stream.push(...block(k).subarray(4));
+      }
+    };
+    try {
+      for (let k; more(at + 2), k = be16(stream, at), at += 2, k;) if (list.push(k) > blocks) throw new Error("damaged");
+      more(at + size);
+    } catch (e) { continue; }
+    const name = f.slice(4, 15);
+    saves.push({name, text: String.fromCharCode(...name.filter(c => c)), comment: f.slice(0x10, 0x1a), language: f[0xf], date: be32(f, 0x1a), data: Uint8Array.from(stream.slice(at, at + size))});
+  }
+  return saves;
+}
+
+// One of those as a .BUP (firmware/src/saves_format.h: what ss_export writes).
+function bup_of(save) {
+  const out = new Uint8Array(64 + save.data.length), v = new DataView(out.buffer);
+  out.set([0x56, 0x6d, 0x65, 0x6d]);
+  out.set(save.name, 0x10);
+  out.set(save.comment, 0x1c);
+  out[0x27] = save.language;
+  v.setUint32(0x28, save.date);
+  v.setUint32(0x2c, save.data.length);
+  v.setUint32(0x34, save.date);
+  out.set(save.data, 64);
+  return out;
+}
 /*</pure>*/
 
 // ponytail: a guess, for saying how long something will take before it starts; nobody has measured the real

@@ -28,6 +28,34 @@ blocks[2].off = true;
 assert.equal(cheat_text(blocks), "Master Code\nF6000914 C305\n# Infinite Time\n# 1607EAAE 0318\n# Laps\n# 0604805A 0010");
 assert(cheat_blocks("# Laps\n# 0604805A 0010")[0].off);
 
+// an emulator's backup memory: one save over three blocks, plain and with the data on the odd bytes (Yabause)
+const bkr = new Uint8Array(0x8000);
+bkr.set([..."BackUpRam FormatBackUpRam FormatBackUpRam FormatBackUpRam Format"].map(c => c.charCodeAt(0)));
+const first = 2 * 64;
+bkr.set([0x80, 0, 0, 0, ..."NIGHTS_0001"].map(c => typeof c == "string" ? c.charCodeAt(0) : c), first);
+bkr[first + 0xf] = 1;
+bkr.set([..."Dreams    "].map(c => c.charCodeAt(0)), first + 0x10);
+bkr.set([0x00, 0x7f, 0x00, 0x10, 0, 0, 0, 100, 0, 3, 0, 4, 0, 0], first + 0x1a);  // date, 100 bytes, blocks 3 and 4, end
+const data = Array.from({length: 100}, (_, i) => i + 1);
+bkr.set(data.slice(0, 24), first + 0x28);
+bkr.set(data.slice(24, 84), 3 * 64 + 4);
+bkr.set(data.slice(84), 4 * 64 + 4);
+const odd = new Uint8Array(0x10000).fill(0xff);
+bkr.forEach((c, i) => odd[2 * i + 1] = c);
+for (const image of [bkr, odd]) {
+  const found = bkr_saves(image);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].text, "NIGHTS_0001");
+  assert.deepEqual(Array.from(found[0].data), data);
+  const bup = bup_of(found[0]);
+  assert.equal(Buffer.from(bup.subarray(0, 4)).toString(), "Vmem");
+  assert.equal(Buffer.from(bup.subarray(0x10, 0x1b)).toString(), "NIGHTS_0001");
+  assert.equal(Buffer.from(bup.subarray(0x1c, 0x26)).toString(), "Dreams    ");
+  assert.deepEqual([bup[0x27], new DataView(bup.buffer).getUint32(0x28), new DataView(bup.buffer).getUint32(0x2c)], [1, 0x007f0010, 100]);
+  assert.deepEqual(Array.from(bup.subarray(64)), data);
+}
+assert.equal(bkr_saves(new Uint8Array(100)), null);
+
 // saroocfg.txt: there and back
 const [text, utf8] = text_of(config);
 let lines = cfg_split(text);
