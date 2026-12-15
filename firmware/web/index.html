@@ -73,6 +73,7 @@ pre{margin:10px 0 0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow
 
 label{display:block;color:var(--soft);font-size:19px;margin:10px 0 2px}
 input{width:100%;padding:2px 8px;border:calc(4*var(--u)) solid transparent;border-image:var(--px-field) 4 fill/calc(4*var(--u));background:none;color:var(--paper);font:400 22px/1.2 var(--tx);outline:0}
+.cover{display:flex;gap:12px;align-items:center;margin:10px 0}.cover canvas{width:128px;height:128px;image-rendering:pixelated;background:var(--ink)}.cover .btn{margin:4px 4px 0 0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
 /* files: the card, the SAROO's setup, the look of its menu (the script's "files" part) */
@@ -126,6 +127,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
       <h2><i style="background-image:var(--px-disc)"></i><span data-t="games">Games on the card</span></h2>
       <ul class="list" id="games"></ul>
       <p class="note" id="games-note"></p>
+      <div class="acts"><label class="btn"><i></i><span data-t="game-add">Add a game</span><input type="file" id="game-files" multiple accept=".cue,.bin,.iso,.img,.mdf,.mds,.ccd,.sub,.wav,.ogg" hidden></label></div>
       <p class="note" data-t="game-how"></p>
     </section>
 
@@ -331,6 +333,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
       <div class="acts" id="card-acts">
         <button class="btn" id="card-up" type="button"><i class="b"></i><span data-t="up">Up</span></button>
         <label class="btn"><i></i><span data-t="send-files">Send files</span><input type="file" id="card-files" multiple hidden></label>
+        <button class="btn" id="card-mkdir" type="button"><i class="c"></i><span data-t="new-folder">New folder</span></button>
       </div>
       <p class="note" data-t="card-about"></p>
     </section>
@@ -381,6 +384,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <label class="btn"><i class="c"></i><span data-t="bg-pick">Choose a picture</span><input type="file" id="bg-file" accept="image/*" hidden></label>
         <button class="btn" id="bg-send" type="button"><i></i><span data-t="use-it">Use it</span></button>
         <button class="btn" id="bg-none" type="button"><i class="b"></i><span data-t="remove">Remove</span></button>
+        <button class="btn" id="bg-switch" type="button" hidden><i class="c"></i><span></span></button>
       </div>
       <p class="note" data-t="bg-about"></p>
     </section>
@@ -398,6 +402,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <button class="btn" id="bgm-listen" type="button"><i class="c"></i><span data-t="listen">Listen</span></button>
         <button class="btn" id="bgm-send" type="button"><i></i><span data-t="use-it">Use it</span></button>
         <button class="btn" id="bgm-none" type="button"><i class="b"></i><span data-t="remove">Remove</span></button>
+        <button class="btn" id="bgm-switch" type="button" hidden><i class="c"></i><span></span></button>
       </div>
       <p class="note" data-t="bgm-about"></p>
     </section>
@@ -416,6 +421,10 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <label data-t="g-patches" for="g-patches"></label>
         <textarea class="few" id="g-patches" spellcheck="false" autocapitalize="off" placeholder="M_06012345=0063"></textarea>
       </div>
+      <div class="cover"><canvas id="g-cover" width="128" height="128"></canvas>
+        <div><p class="note" id="g-cover-note"></p>
+          <label class="btn"><i class="c"></i><span data-t="cover-pick">Change the cover</span><input type="file" id="g-cover-file" accept="image/*" hidden></label>
+          <button class="btn" id="g-cover-none" type="button"><i class="b"></i><span data-t="cover-none">No cover</span></button></div></div>
       <p class="note" id="sheet-note"></p>
       <div class="acts">
         <button class="btn" id="g-save" type="button"><i></i><span data-t="save">Save</span></button>
@@ -860,6 +869,36 @@ async function card_upload(files, dir) {
 }
 
 $("card-up").onclick = () => card_open(card.dir.slice(0, card.dir.lastIndexOf("/")));
+
+// A folder on the card (the SAROO's module makes it: fw-link/src/ff_link.c). FAT's forbidden characters out.
+async function card_mkdir(dir, name) {
+  name = name.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "");
+  if (!name) return null;
+  await ask("/api/mkdir?dir=" + encodeURIComponent(dir + "/" + name), {method: "POST"});
+  return dir + "/" + name;
+}
+const mkdir_why = e => e.status == 501 ? t("old-module") : e.status == 400 && /already/.test(e.message) ? t("game-there") : why(e);
+$("card-mkdir").onclick = async () => {
+  const name = prompt(t("new-folder"));
+  try { if (name && await card_mkdir(card.dir, name)) card_open(card.dir); } catch (e) { toast(mkdir_why(e)); }
+};
+
+// A new game: its folder in /SAROO/ISO, named after its files, and the files into it. The SAROO lists it from
+// the next time its menu reads the card.
+$("game-files").onchange = async event => {
+  const files = [...event.target.files], first = files.find(f => /\.cue$/i.test(f.name)) || files[0];
+  event.target.value = "";
+  if (!first) return;
+  const name = prompt(t("game-name"), first.name.replace(/\.[^.]*$/, "").replace(/ *\((track|disc) *\d+\)$/i, ""));
+  if (!name) return;
+  try {
+    const dir = await card_mkdir("/SAROO/ISO", name);
+    if (!dir) return;
+    await card_upload(files, dir);
+    rescan();
+    toast(t("game-added"));
+  } catch (e) { toast(mkdir_why(e)); }
+};
 $("card-files").onchange = event => {
   card_upload([...event.target.files], card.dir);
   event.target.value = "";
@@ -886,7 +925,59 @@ function game_open(game) {
   $("g-patches").value = cfg_all(cfg.lines, section, "M_").join("\n");
   $("sheet-note").textContent = card.ok ? "" : t("card-wait");
   $("sheet").showModal();
+  cover_show(game);
 }
+
+// ---- its cover in /SAROO/cover.bin (firmware/src/covers.cpp): 128x128, 255 colours, from the next power-on
+
+const cover_url = game => "/api/cover?folder=" + encodeURIComponent(game.name);
+
+async function cover_show(game) {
+  const c = $("g-cover").getContext("2d");
+  c.clearRect(0, 0, 128, 128);
+  $("g-cover-note").textContent = t("cover-reading");
+  try {
+    const b = new Uint8Array(await (await ask(cover_url(game))).arrayBuffer()), w = b[0] | b[1] << 8, h = b[2] | b[3] << 8;
+    if (sheet_game != game) return;
+    const shot = c.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) {
+      const at = 4 + b[1028 + i] * 4;
+      shot.data.set([b[at + 2], b[at + 1], b[at], 255], i * 4);
+    }
+    c.putImageData(shot, (128 - w) >> 1, (128 - h) >> 1);
+    $("g-cover-note").textContent = "";
+  } catch (e) {
+    if (sheet_game == game) $("g-cover-note").textContent = e.status == 404 ? t("cover-no") : why(e);
+  }
+}
+
+$("g-cover-file").onchange = async event => {
+  const game = sheet_game, file = event.target.files[0];
+  event.target.value = "";
+  try {
+    const p = await createImageBitmap(file), c = $("g-cover").getContext("2d", {willReadFrequently: true}), k = Math.max(128 / p.width, 128 / p.height);
+    c.drawImage(p, (128 - p.width * k) / 2, (128 - p.height * k) / 2, p.width * k, p.height * k);
+    const shot = c.getImageData(0, 0, 128, 128), q = quantize(shot.data, 255, 1), body = new Uint8Array(4 + 1024 + 128 * 128);
+    q.index.forEach((colour, i) => shot.data.set(q.palette.subarray(colour * 3, colour * 3 + 3), i * 4));
+    c.putImageData(shot, 0, 0);
+    body.set([128, 0, 128, 0]);
+    for (let n = 0; n < 256; n++) body.set([q.palette[n * 3 + 2], q.palette[n * 3 + 1], q.palette[n * 3], 0], 4 + n * 4);  // BGRA
+    body.set(q.index, 1028);
+    const form = new FormData();
+    form.append("file", new Blob([body]), "cover.bin");
+    $("g-cover-note").textContent = t("cover-sending");
+    await ask(cover_url(game), {method: "POST", body: form});
+    $("g-cover-note").textContent = t("cover-ok");
+  } catch (e) { $("g-cover-note").textContent = e.status ? why(e) : t("bg-bad"); }
+};
+$("g-cover-none").onclick = async () => {
+  const game = sheet_game;
+  try {
+    await ask(cover_url(game), {method: "DELETE"});
+    $("g-cover").getContext("2d").clearRect(0, 0, 128, 128);
+    $("g-cover-note").textContent = t("cover-gone");
+  } catch (e) { $("g-cover-note").textContent = e.status == 404 ? t("cover-no") : why(e); }
+};
 
 // The sheet's fields into the game's section, made when there is none and something to say. null, with the
 // reason on the sheet, when a line of the patches is not one.
@@ -1040,6 +1131,28 @@ $("bg-send").onclick = async () => {
   if (await card_put("/SAROO/mainmenu_bg.gif", new Blob([bg.gif]), "mainmenu_bg.gif")) toast(t("next-menu"));
 };
 $("bg-none").onclick = () => confirm(t("bg-remove")) && ask(on_card("/SAROO/mainmenu_bg.gif"), {method: "DELETE"}).then(() => toast(t("removed")), e => toast(why(e)));
+
+// ---- the menu's picture and music switched off and on: the file put aside (*.off), so the SAROO does not find it
+// (firmware/src/menu_link.cpp: set_card). The same as the Settings tab on the TV.
+
+async function switches() {
+  try {
+    const v = await (await ask("/api/settings")).json();
+    for (const [id, key] of [["bg-switch", "background"], ["bgm-switch", "music"]]) {
+      $(id).hidden = !v[key];
+      $(id).dataset.value = v[key] == 1 ? 2 : 1;
+      $(id).lastChild.textContent = t(v[key] == 1 ? "turn-off" : "turn-on");
+    }
+  } catch (e) { $("bg-switch").hidden = $("bgm-switch").hidden = true; }
+}
+for (const [id, key] of [["bg-switch", "background"], ["bgm-switch", "music"]])
+  $(id).onclick = async () => {
+    try {
+      toast((await (await ask("/api/settings?key=" + key + "&value=" + $(id).dataset.value, {method: "POST"})).text()));
+    } catch (e) { toast(why(e)); }
+    switches();
+  };
+switches();
 
 // ---- the menu's music
 

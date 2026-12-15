@@ -285,6 +285,8 @@ static void api_upload() {
     answer(said);
 }
 
+bool saves_erase(int slot, uint32_t block, const String &name) { return commit({ERASE, slot, block, name, nullptr, 0}).status == 200; }
+
 static void api_delete() { answer(commit({ERASE, (int)web->arg("slot").toInt(), (uint32_t)web->arg("block").toInt(), web->arg("name"), nullptr, 0})); }
 
 // POST /api/saves/restore?from=current|previous : the saves of one of the Link's two copies back onto the card.

@@ -42,8 +42,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(json.dumps(STATUS), "application/json")
         elif self.path == "/api/games":
             self.send(json.dumps(GAMES), "application/json")
-        else:
-            self.send(ui_page.page(ROOT), "text/html; charset=utf-8")
+        elif self.path == "/api/settings":
+            self.send(json.dumps({"sort_mode": 1, "auto_update": 0, "music": 1, "background": 2}), "application/json")
+        elif self.path.startswith("/api/cover"):  # a made-up picture: 64 shades of a gradient
+            palette = b"".join(bytes([n * 4, 80, 255 - n * 4, 0]) for n in range(64)) + bytes(768)
+            self.send(bytes([128, 0, 128, 0]) + palette + bytes((x + y) // 4 for y in range(128) for x in range(128)), "application/octet-stream")
+        else:  # ?sheet: the first game's sheet open, for a screenshot
+            extra = b"<script>setTimeout(() => game_open(GAMES_FAKE[0]), 1500)</script>" if "?sheet" in self.path else b""
+            self.send(ui_page.page(ROOT).encode().replace(b"</body>", extra.replace(b"GAMES_FAKE", b"%s" % json.dumps(GAMES["games"]).encode()) + b"</body>"), "text/html; charset=utf-8")
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))

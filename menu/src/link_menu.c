@@ -243,6 +243,7 @@ static int tick(void)
 	for (int i = 0; i < 0x80 / 4; i++)
 		if (i != 1) sum = sum * 31 + p[i];  // all but the signal (it moves all the time; its bars count)
 	for (u32 *q = (u32 *)&mb->drive; q < (u32 *)(&mb->drive + 1); q++) sum = sum * 31 + *q;
+	for (int i = 0; i <= SETS; i++) sum = sum * 31 + (&mb->card_known)[i];
 	if (screen == UI_GAMES)
 		for (int i = 0; i < st.n; i++) sum = sum * 31 + mb->games[page * PAGE_ITEMS + first + i];
 	if (sum == last_sum) return 0;
@@ -324,7 +325,7 @@ static void fill_menu(MENU_DESC *m)
 		hint(0, H_A, 0, "Play", "Jogar");
 		hint(1, H_C, 0, "Back", "Voltar");
 		hint(2, H_KEY, "L R", "Page", "Página");
-		hint(3, H_KEY, "START", "Link", "Link");
+		hint(3, H_KEY, "X", "Options", "Opções");  // START still opens the Link
 	} else {
 		hint(0, H_A, 0, "Open", "Abrir");
 		hint(1, H_C, 0, "Back", "Voltar");
@@ -500,12 +501,15 @@ static void fill_tab(int tab)
 	st.drive_state = alive ? (int)RD(drive.state) : DRIVE_OFF;
 	st.drive_copies = RD(drive.copies);
 	st.drive_code = d->code, st.drive_account = d->account, st.drive_last = d->last, st.drive_busy = d->busy, st.drive_error = d->error;
-	int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : 0;
+	st.card_known = alive && RD(card_known);
+	for (int i = 0; i < SETS; i++) st.card[i] = RD(card[i]);
+	int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : tab == TAB_SETTINGS ? SETS + 1 : 0;
 	if (st.cur >= n) st.cur = n ? n - 1 : 0;
 	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
 	if (tab == TAB_WIFI) hint(0, H_A, 0, "Connect", "Conectar");
 	if (tab == TAB_RA) hint(0, H_A, 0, st.ra_user ? "Sign out" : "Sign in", st.ra_user ? "Sair" : "Entrar");
-	if (tab == TAB_SAVES) hint(0, H_A, 0, "Copy to the Link", "Copiar pro Link");
+	if (tab == TAB_SAVES) hint(0, H_A, 0, "Back up", "Copiar");
+	if (tab == TAB_SAVES && st.nsaves) hint(3, H_KEY, "X", "Delete", "Apagar");
 	if (tab == TAB_SETTINGS) hint(0, H_A, 0, "Change", "Trocar");
 	int drive_on = st.drive_state == DRIVE_ON, drive_off = st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR;
 	if (tab == TAB_DRIVE && drive_on) hint(0, H_A, 0, "Back up now", "Copiar agora");
@@ -551,11 +555,38 @@ static void act(int tab)
 	}
 }
 
+// A row of Settings one step on (dir 1) or back (-1). Row 0, the language, is the SAROO's own and counts at once;
+// the others are the card's, written by the Link.
+static void change(int row, int dir)
+{
+	static const char *const keys[] = SET_KEYS;
+	static char v[4];
+	st.status = 0;
+	if (!row) {
+		for (int k = dir < 0 ? LANGS - 1 : 1; k; k--) lang_next();  // lang_next goes round
+		return;
+	}
+	if (!st.card_known) {
+		st.status = (char *)T("The Link has not read the card yet.", "O Link ainda não leu o cartão.");
+		return;
+	}
+	int set = row - 1, now = st.card[set], next;
+	if (set == SET_SORT) next = (now + 3 + dir) % 3;
+	else if (set == SET_UPDATE) next = !now;
+	else if (now == 0) {
+		st.status = (char *)(set == SET_MUSIC ? T("No music on the card: put one there from the web page.", "Sem música no cartão: mande uma pela página.")
+		                                      : T("No picture on the card: put one there from the web page.", "Sem fundo no cartão: mande um pela página."));
+		return;
+	} else next = now == 1 ? 2 : 1;
+	v[0] = '0' + next, v[1] = 0;
+	ask(REQ_SET, keys[set], v, T("Saving on the card...", "Salvando no cartão..."));
+}
+
 static void link_screens(void)
 {
 	u16 bgon = BGON;
 	BGON = 0x0001;  // the cover's layer off: inside its window it sits over everything
-	int tab = TAB_LINK, draw = 2;
+	int tab = TAB_LINK, draw = 2, erase = 0;  // erase: the save (place + 1) X was pressed on once
 	st.status = 0;
 	pending = 0;
 	enter_tab(tab);
@@ -583,17 +614,28 @@ static void link_screens(void)
 			enter_tab(tab);
 			draw = 2;
 		} else if (tab == TAB_SETTINGS && (BUTTON_DOWN(c, PAD_LEFT) || BUTTON_DOWN(c, PAD_RIGHT) || BUTTON_DOWN(c, PAD_A))) {
-			for (int k = BUTTON_DOWN(c, PAD_LEFT) ? LANGS - 1 : 1; k; k--) lang_next();  // lang_next goes round
-			st.status = 0;
+			change(st.cur, BUTTON_DOWN(c, PAD_LEFT) ? -1 : 1);
 			draw = 2;
 		} else if (BUTTON_DOWN(c, PAD_UP) || BUTTON_DOWN(c, PAD_DOWN)) {
-			int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : 0;
+			int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : tab == TAB_SETTINGS ? SETS + 1 : 0;
 			if (!n) continue;
 			st.cur = (st.cur + (BUTTON_DOWN(c, PAD_DOWN) ? 1 : n - 1)) % n;
+			erase = 0;
 			ui_draw_rows(screen, &st);
 		} else if (BUTTON_DOWN(c, PAD_A)) {
 			act(tab);
 			draw = 2;
+		} else if (tab == TAB_SAVES && BUTTON_DOWN(c, PAD_X) && st.nsaves && !pending) {
+			static char which[4];
+			if (erase != st.cur + 1) {
+				erase = st.cur + 1;
+				st.status = (char *)T("Press X again to delete this save from the card.", "Aperte X de novo pra apagar este save do cartão.");
+			} else {
+				snprintf(which, sizeof which, "%d", st.cur);
+				ask(REQ_SAVES, "delete", which, T("Deleting...", "Apagando..."));
+				erase = 0;
+			}
+			draw = 1;
 		} else if (tab == TAB_DRIVE && BUTTON_DOWN(c, PAD_X) && st.drive_state == DRIVE_ON) {
 			ask(REQ_DRIVE, "disconnect", 0, T("Disconnecting the Drive...", "Desconectando o Drive..."));
 			draw = 2;
@@ -603,9 +645,67 @@ static void link_screens(void)
 	BGON = bgon;
 }
 
+// X on a game of the list: its options (link_mail.h: REQ_GAME), the Link doing the work on the card.
+static void game_options(MENU_DESC *m)
+{
+	static char place[8], arg[12];
+	static char name[64];
+	int index = page * PAGE_ITEMS + m->current, confirm = 0, draw = 2;
+	u16 bgon = BGON;
+	BGON = 0x0001;
+	snprintf(place, sizeof place, "%d", index);
+	copy(name, st.items[st.cur] ? st.items[st.cur] : "", sizeof name);
+	st.game_name = name;
+	st.game_known = 0, st.game_gid = 0, st.cur = 0, st.status = 0, pending = 0;
+	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
+	hint(0, H_A, 0, "Change", "Trocar");
+	hint(1, H_C, 0, "Back", "Voltar");
+	ask(REQ_GAME, place, "", T("Asking the Link...", "Perguntando ao Link..."));
+	for (;;) {
+		if (draw) {
+			fill_link();
+			mb->game.folder[63] = mb->game.gid[19] = 0;
+			if (RD(game.known) && RD(game.index) == (u32)index) {
+				st.game_known = 1;
+				st.game_exmem = RD(game.exmem);
+				st.game_gid = mb->game.gid;
+			}
+			if (draw == 2) screen = UI_GAME, ui_draw(screen, &st);
+			else ui_draw_rows(screen, &st), ui_draw_footer(&st);
+			draw = 0;
+		}
+		u32 c = conio_getc();
+		if (!c) {
+			if (!vblank()) continue;
+			if (tick() == 2) draw = 1;
+			continue;
+		}
+		if (BUTTON_DOWN(c, PAD_C)) break;
+		if (pending) continue;
+		if (BUTTON_DOWN(c, PAD_UP) || BUTTON_DOWN(c, PAD_DOWN)) {
+			st.cur ^= 1, confirm = 0, st.status = 0;
+			draw = 1;
+		} else if (st.cur == 0 && st.game_known && (BUTTON_DOWN(c, PAD_LEFT) || BUTTON_DOWN(c, PAD_RIGHT) || BUTTON_DOWN(c, PAD_A))) {
+			snprintf(arg, sizeof arg, "exmem=%d", (st.game_exmem + (BUTTON_DOWN(c, PAD_LEFT) ? 2 : 1)) % 3);
+			ask(REQ_GAME, place, arg, T("Saving...", "Salvando..."));
+			draw = 1;
+		} else if (st.cur == 1 && BUTTON_DOWN(c, PAD_A)) {
+			if (!confirm++) st.status = (char *)T("Press A again to remove it from the card.", "Aperte A de novo pra apagar do cartão.");
+			else ask(REQ_GAME, place, "remove", T("Removing...", "Apagando...")), confirm = 0;
+			draw = 1;
+		}
+	}
+	st.status = 0;
+	BGON = bgon;
+}
+
 // menu_run's keys before the menu's own: START opens the Link's screens. True: the menu is to be drawn again.
 int link_key(MENU_DESC *m, u32 ctrl)
 {
+	if (m == &sel_menu && screen == UI_GAMES && BUTTON_DOWN(ctrl, PAD_X) && m->num) {
+		game_options(m);
+		return 1;
+	}
 	if (m == &main_menu && BUTTON_DOWN(ctrl, PAD_LT)) return 1;  // the SAROO's L (next language, not saved): Settings does it
 	if (!BUTTON_DOWN(ctrl, PAD_START)) return 0;
 	link_screens();

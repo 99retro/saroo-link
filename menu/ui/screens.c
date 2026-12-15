@@ -252,16 +252,33 @@ static void saves_screen(const struct ui_state *st)
 	saves_rows(st);
 }
 
+// Settings: one row per setting, < value > on the right; Language counts at once, the rest from the next power-on.
 static void settings_rows(const struct ui_state *st)
 {
-	int y = TAB_Y + 30, w = ui_text_w(st->lang_name);
+	static const char *const en[] = {"Language", "Game order", "Menu music", "Menu picture", "Firmware updates"};
+	static const char *const pt[] = {"Idioma", "Ordem dos jogos", "Música do menu", "Fundo do menu", "Atualização"};
+	const char *v[5] = {st->lang_name, "-", "-", "-", "-"};
+	if (st->card_known) {
+		static const char *const order[2][3] = {{"as on the card", "A to Z", "Z to A"}, {"como no cartão", "A a Z", "Z a A"}};
+		static const char *const file[2][3] = {{"none on the card", "on", "off"}, {"nenhuma no cartão", "ligada", "desligada"}};
+		static const char *const pic[2][3] = {{"none on the card", "on", "off"}, {"nenhum no cartão", "ligado", "desligado"}};
+		v[1] = order[lang][st->card[0] > 2 ? 2 : st->card[0]];
+		v[2] = file[lang][st->card[2] > 2 ? 0 : st->card[2]];
+		v[3] = pic[lang][st->card[3] > 2 ? 0 : st->card[3]];
+		v[4] = st->card[1] ? T("automatic", "automática") : T("off", "desligada");
+	}
 	ui_rect(14, TAB_Y + 28, 292, TAB_H - 34, P_SCREEN);
-	row_sel(14, y, 292);
-	ui_text(28, y, T("Language", "Idioma"), P_GOLD);
-	ui_text(290 - w - 14, y, "<", P_SOFT);
-	ui_text(290 - w, y, st->lang_name, P_PALE);
-	ui_text(294, y, ">", P_SOFT);
-	ui_text_fit(18, y + ROW + 10, T("Applies now, and is saved on the card.", "Vale na hora e fica salvo no cartão."), P_K0, 284);
+	for (int i = 0; i < 5; i++) {
+		int y = TAB_Y + 30 + i * (ROW + 3), w = ui_text_w(v[i]), on = i == st->cur;
+		if (on) row_sel(14, y, 292);
+		ui_text(28, y, lang ? pt[i] : en[i], on ? P_GOLD : P_SOFT);
+		if (on) ui_text(290 - w - 14, y, "<", P_SOFT);
+		ui_text(290 - w, y, v[i], on ? P_PALE : P_SOFT);
+		if (on) ui_text(294, y, ">", P_SOFT);
+	}
+	int y = TAB_Y + 30 + 5 * (ROW + 3) + 6;
+	ui_text_fit(18, y, st->cur == 0 ? T("Applies now, and is saved on the card.", "Vale na hora e fica salvo no cartão.")
+	                                : T("Saved on the card, for the next power-on.", "Fica no cartão; vale quando ligar de novo."), P_K0, 284);
 }
 
 static void settings_screen(const struct ui_state *st)
@@ -270,6 +287,37 @@ static void settings_screen(const struct ui_state *st)
 	panel(TAB_Y, TAB_H, S_SYSTEM, T("Settings", "Ajustes"), 0);
 	ui_screen(12, TAB_Y + 26, 296, TAB_H - 30);
 	settings_rows(st);
+}
+
+// One game of the list: its expansion memory, and taking it off the card.
+static void game_rows(const struct ui_state *st)
+{
+	static const char *const ram[2][3] = {{"none", "1 MB", "4 MB"}, {"nenhuma", "1 MB", "4 MB"}};
+	const char *v = st->game_known ? ram[lang][st->game_exmem > 2 ? 0 : st->game_exmem] : "-";
+	int y = PANEL_Y + 34, w = ui_text_w(v);
+	ui_rect(14, PANEL_Y + 30, 292, PANEL_H - 36, P_SCREEN);
+	if (st->game_gid && st->game_gid[0]) line_w(y, T("Disc", "Disco"), st->game_gid, P_PALE, 200);
+	y += ROW + 8;
+	for (int i = 0; i < 2; i++, y += ROW + 3) {
+		int on = i == st->cur;
+		if (on) row_sel(14, y, 292);
+		ui_text(28, y, i ? T("Remove from the card", "Apagar do cartão") : T("Expansion RAM", "Memória extra"), on ? (i ? P_B : P_GOLD) : P_SOFT);
+		if (i) continue;
+		if (on) ui_text(290 - w - 14, y, "<", P_SOFT);
+		ui_text(290 - w, y, v, on ? P_PALE : P_SOFT);
+		if (on) ui_text(294, y, ">", P_SOFT);
+	}
+	y += 6;
+	ui_text_fit(18, y, st->cur ? T("The folder and every file in it.", "A pasta e todos os arquivos dela.")
+	                           : T("The RAM cartridge the game wants.", "O cartucho de RAM que o jogo pede."), P_K0, 284);
+	if (!st->cur) ui_text_fit(18, y + ROW, T("Counts from its next start.", "Vale da próxima vez que abrir."), P_K0, 284);
+}
+
+static void game_screen(const struct ui_state *st)
+{
+	panel(PANEL_Y, PANEL_H, S_DISC, st->game_name ? st->game_name : "", T("options", "opções"));
+	ui_screen(12, PANEL_Y + 28, 296, PANEL_H - 32);
+	game_rows(st);
 }
 
 // Google Drive: sign in with a code typed on a phone (the QR opens the page), then the copies go up by themselves.
@@ -327,6 +375,7 @@ void ui_draw_rows(int screen, const struct ui_state *st)
 	case UI_SAVES: saves_rows(st); break;
 	case UI_KEYBOARD: keyboard_rows(st); break;
 	case UI_SETTINGS: settings_rows(st); break;
+	case UI_GAME: game_rows(st); break;
 	default: ui_draw(screen, st); return;
 	}
 }
@@ -354,6 +403,7 @@ void ui_draw(int screen, const struct ui_state *st)
 	case UI_RA: ra_screen(st); break;
 	case UI_SAVES: saves_screen(st); break;
 	case UI_SETTINGS: settings_screen(st); break;
+	case UI_GAME: game_screen(st); break;
 	case UI_DRIVE: drive_screen(st); break;
 	case UI_KEYBOARD:
 		panel(PANEL_Y, PANEL_H, S_NET, st->field_label, 0);

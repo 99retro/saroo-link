@@ -12,3 +12,5 @@ bool saves_copy(uint8_t *&data, size_t &size);
 // A whole save file (one brought from the Drive) back onto the card, by the rules at the top of saves.cpp.
 // Answers what the page's own requests answer: {"ok","why","n","left"}.
 String saves_restore(const uint8_t *file, size_t size);
+// One save taken off the card: the game's slot in SS_SAVE.BIN, the save's first block and its name (as listed).
+bool saves_erase(int slot, uint32_t block, const String &name);

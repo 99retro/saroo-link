@@ -208,7 +208,9 @@ void mon_info_more(void) {
 // fwrite <off> <len> <path>: like fput, but into the file as it is (made if missing, never cut short). The stock app
 // keeps SS_SAVE.BIN and SS_MEMS.BIN open for good: written in place they keep their clusters and its handles stay
 // true; a new file under the same name (fput) would leave it writing into clusters that are no longer the file's.
-// ls <dir> / frm <path> / reboot
+// ls <dir> / frm <path> / mkdir <path> / mv <from>|<to> ('|' is never in a FAT name; spaces are) / reboot
+int ff_link_mkdir(const char *path);
+int ff_link_rename(const char *from, const char *to);
 int mon_cmd(char *l) {
   // The stock firmware fills these as structures and by DMA: on a word boundary, wherever the linker puts
   // their neighbours (an odd address here faulted the whole SAROO at the first ls).
@@ -285,6 +287,14 @@ int mon_cmd(char *l) {
     LOCKED(s_f_close(fil));
   } else if (!strncmp(l, "frm ", 4)) {
     LOCKED(s_f_unlink(l + 4));
+    goto err;
+  } else if (!strncmp(l, "mkdir ", 6)) {
+    LOCKED(ff_link_mkdir(l + 6));
+    goto err;
+  } else if (!strncmp(l, "mv ", 3) && strchr(l, '|')) {
+    char *to = strchr(l, '|');
+    *to++ = 0;
+    LOCKED(ff_link_rename(l + 3, to));
     goto err;
   } else if (!strcmp(l, "reboot") || !strcmp(l, "reboot!")) {
     // The stock app reloads ssfirm when it starts, under a Saturn that may be running it: the menu hangs, a game

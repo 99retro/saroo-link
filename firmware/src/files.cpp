@@ -291,37 +291,214 @@ static void config_put() {
     refuse(500, restored ? "the card did not take it; the file from before was put back" : "the card did not take it and the file from before could not be put back: it is kept on the Link (/cfg/previous.txt)");
 }
 
+// The [global] section of saroocfg.txt: where it starts (the line after "[global]") and ends (the next "[").
+// The SAROO reads nothing before it (parse_config, saturn_utils.c: the first section has to be global).
+static bool global_section(const String &text, int &from, int &to) {
+    int at = text.startsWith("[global]") ? 0 : text.indexOf("\n[global]");
+    if (at < 0) return false;
+    from = text.indexOf('\n', at + (at ? 1 : 0));
+    from = from < 0 ? text.length() : from + 1;
+    to = text.indexOf("\n[", from - 1);
+    to = to < 0 ? text.length() : to + 1;
+    return true;
+}
+
+// Where a key's line starts inside [global], or -1.
+static int global_key(const String &text, const char *key) {
+    int from, to;
+    size_t k = strlen(key);
+    if (!global_section(text, from, to)) return -1;
+    for (int i = from; i < to;) {
+        char next = text.length() > i + k ? text[i + k] : 0;
+        if (text.startsWith(key, i) && (next == ' ' || next == '\t' || next == '=')) return i;
+        int nl = text.indexOf('\n', i);
+        if (nl < 0) break;
+        i = nl + 1;
+    }
+    return -1;
+}
+
 bool config_set(const char *key, const String &value, bool keep) {
     if (!cart_files_ok() || !cart_take(5000)) return false;
     String text;
     uint32_t bytes = 0;
     bool ok = cart_file(CONFIG, text_keep, &text, bytes) && bytes <= CONFIG_MAX;
+    if (!ok) {  // no file at all (not an error reading one): one is made
+        String listing;
+        ok = cart_cmd("ls /SAROO", &listing, 3000) && listing.length() && listing.indexOf(" saroocfg.txt\r") < 0 && listing.indexOf(" SAROOCFG.TXT\r") < 0, text = "";
+    }
     if (ok) {
-        String was = text, line = String(key) + " = " + value;
-        size_t k = strlen(key);
-        int at = -1;
-        for (int i = 0; i < (int)text.length();) {
-            char next = text.length() > i + k ? text[i + k] : 0;
-            if (text.startsWith(key, i) && (next == ' ' || next == '\t' || next == '=')) { at = i; break; }
-            int nl = text.indexOf('\n', i);
-            if (nl < 0) break;
-            i = nl + 1;
-        }
+        String was = text, eol = text.indexOf("\r\n") >= 0 ? "\r\n" : "\n", line = String(key) + " = " + value;
+        int at = global_key(text, key), from, to;
         if (at >= 0 && keep) {
         } else if (at >= 0) {
             int end = text.indexOf('\n', at);
             if (end < 0) end = text.length();
             if (end > at && text[end - 1] == '\r') end--;
             text = text.substring(0, at) + line + text.substring(end);
-        } else text = line + (text.indexOf("\r\n") >= 0 ? "\r\n" : "\n") + text;
+        } else if (global_section(text, from, to)) {
+            String head = text.substring(0, from);
+            text = head + (head.endsWith("\n") ? "" : eol) + line + eol + text.substring(from);
+        } else text = "[global]" + eol + line + eol + text;
         if (text != was) {
             ok = config_write(text);
-            if (!ok) config_write(was);  // a short file would lose every game's fix in it
+            if (!ok && was.length()) config_write(was);  // a short file would lose every game's fix in it
         }
         if (ok) remember(text);
     }
     cart_give();
     return ok;
+}
+
+int config_value(const char *key, int fallback) {
+    if (!cart_files_ok() || !cart_take(5000)) return fallback;
+    String text;
+    uint32_t bytes = 0;
+    bool ok = cart_file(CONFIG, text_keep, &text, bytes);
+    cart_give();
+    if (!ok) return fallback;
+    remember(text);
+    int at = global_key(text, key), eq = at < 0 ? -1 : text.indexOf('=', at), nl = at < 0 ? -1 : text.indexOf('\n', at);
+    return eq > 0 && (nl < 0 || eq < nl) ? text.substring(eq + 1, nl < 0 ? text.length() : nl).toInt() : fallback;
+}
+
+// A game's id as the SAROO compares them (gameid_split, saturn_utils.c): the part up to the first blank, and
+// the version after the blanks; the two joined when together they make the 16 characters.
+static String gid_id(String id, String &ver) {
+    id.trim();
+    int blank = id.indexOf(' ');
+    ver = "";
+    if (blank < 0) return id;
+    ver = id.substring(blank);
+    ver.trim();
+    if (ver.indexOf(' ') >= 0) ver = ver.substring(0, ver.indexOf(' '));
+    String head = id.substring(0, blank);
+    if (head.length() + ver.length() != 16) return head;
+    head += ver;
+    ver = "";
+    return head;
+}
+static bool gid_match(const String &a, const String &b) {
+    String va, vb;
+    return gid_id(a, va) == gid_id(b, vb) && va == vb;
+}
+
+// The lines of the game's section ([<its id>]) that start with prefix: [from, to) of the section's body, or -1.
+static bool game_section(const String &text, const String &gid, int &from, int &to) {
+    for (int at = 0; at < (int)text.length();) {
+        int nl = text.indexOf('\n', at);
+        String line = text.substring(at, nl < 0 ? text.length() : nl);
+        line.trim();
+        at = nl < 0 ? text.length() : nl + 1;
+        if (!line.startsWith("[") || line.indexOf(']') < 0) continue;
+        String name = line.substring(1, line.lastIndexOf(']'));
+        if (name == "global" || !gid_match(name, gid)) continue;
+        from = at;
+        to = text.indexOf("\n[", from - 1);
+        to = to < 0 ? text.length() : to + 1;
+        return true;
+    }
+    return false;
+}
+
+String config_game(const String &gid) {
+    String text, out;
+    uint32_t bytes = 0;
+    int from, to;
+    if (!cart_files_ok() || !cart_take(5000)) return out;
+    bool ok = cart_file(CONFIG, text_keep, &text, bytes);
+    cart_give();
+    if (ok && game_section(text, gid, from, to)) out = text.substring(from, to);
+    return out;
+}
+
+bool config_game_set(const String &gid, const char *prefix, const String &line) {
+    if (!cart_files_ok() || !cart_take(5000)) return false;
+    String text;
+    uint32_t bytes = 0;
+    int from, to;
+    bool ok = cart_file(CONFIG, text_keep, &text, bytes) && bytes <= CONFIG_MAX;
+    if (ok) {
+        String was = text, eol = text.indexOf("\r\n") >= 0 ? "\r\n" : "\n", body;
+        if (!game_section(text, gid, from, to)) {
+            if (!line.length()) return cart_give(), true;
+            String trimmed = gid;
+            trimmed.trim();
+            text += (text.length() && !text.endsWith("\n") ? eol : "") + eol + "[" + trimmed + "]" + eol;
+            from = to = text.length();
+        }
+        for (int at = from; at < to;) {  // the section without the prefix's lines
+            int nl = text.indexOf('\n', at);
+            int end = nl < 0 || nl >= to ? to : nl + 1;
+            if (!text.substring(at, end).startsWith(prefix)) body += text.substring(at, end);
+            at = end;
+        }
+        if (line.length()) body = line + eol + body;
+        text = text.substring(0, from) + body + text.substring(to);
+        if (text != was) {
+            ok = config_write(text);
+            if (!ok) config_write(was);
+        }
+        if (ok) remember(text);
+    }
+    cart_give();
+    return ok;
+}
+
+int card_rmdir(const String &dir) {
+    String listing;
+    int err = command("ls " + dir, &listing);
+    if (err != -1) return err ? err : 5;
+    const char *at = listing.c_str(), *name;
+    bool is_dir;
+    uint32_t size;
+    for (size_t n; ls_entry(at, is_dir, size, name, n);) {
+        String one = dir + "/" + String(name, n);
+        if ((err = is_dir ? card_rmdir(one) : command("frm " + one))) return err;
+    }
+    return command("frm " + dir);
+}
+
+struct Held {
+    uint8_t *data;
+    uint32_t n, at;
+};
+static bool held_keep(const uint8_t *data, uint32_t n, void *ctx) {
+    Held *h = (Held *)ctx;
+    if (h->at + n > h->n) return false;
+    memcpy(h->data + h->at, data, n);
+    h->at += n;
+    return true;
+}
+static bool held_give(uint8_t *dst, uint32_t n, void *ctx) {
+    Held *h = (Held *)ctx;
+    memcpy(dst, h->data + h->at, n);
+    h->at += n;
+    return true;
+}
+
+// ponytail: the SAROO's own FatFs has no f_rename; a module with "mv" does it in place, an older one gets a copy
+// through PSRAM (up to 4 MB) and the old file removed once the new one reads back the same.
+int card_move(const String &from, const String &to) {
+    uint32_t size = 0;
+    int err = command("mv " + from + "|" + to);
+    if (err != -2) return err;
+    if ((err = find(from, size))) return err;
+    if (size > (4u << 20)) return -4;
+    Held h = {(uint8_t *)heap_caps_malloc(size ? size : 1, MALLOC_CAP_SPIRAM), size, 0};
+    if (!h.data) return -4;
+    uint32_t crc, bytes = 0, back = 0;
+    if (!cart_take(5000)) return free(h.data), -3;
+    bool ok = cart_file(from, held_keep, &h, bytes) && bytes == size;
+    crc = esp_rom_crc32_le(0, h.data, size);
+    h.at = 0;
+    ok = ok && cart_store(to, size, held_give, &h) && cart_file(to, crc_piece, &back, bytes) && bytes == size && back == crc;
+    if (ok) ok = cart_cmd("frm " + from, nullptr, 10000);
+    else cart_cmd("", nullptr, 5000), cart_cmd("frm " + to, nullptr, 10000);
+    cart_give();
+    free(h.data);
+    logf("files: %s moved to %s by a copy: %s", from.c_str(), to.c_str(), ok ? "ok" : "FAILED");
+    return ok ? 0 : 99;
 }
 
 void files_begin(WebServer &server) {
@@ -331,6 +508,11 @@ void files_begin(WebServer &server) {
     server.on(UriGlob("/card/*"), HTTP_ANY, card_done, card_body);
     server.on("/api/config", HTTP_GET, config_get);
     server.on("/api/config", HTTP_PUT, config_put);
+    // POST /api/mkdir?dir=/SAROO/ISO/<a new game>: a folder (the module's mkdir; 501 with an older module)
+    server.on("/api/mkdir", HTTP_POST, [] {
+        String dir = web->arg("dir");
+        if (dir.indexOf('|') < 0 && allowed(dir, true)) reply(command("mkdir " + dir));
+    });
     server.on("/api/rescan", HTTP_POST, [] {
         games_scan();
         web->send(200, "text/plain", "ok");

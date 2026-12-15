@@ -16,19 +16,28 @@ typedef unsigned int uint32_t;
 #define MAIL_MAGIC 0x534C4D4Eu  // "SLMN": the menu is there
 
 // The menu asks (req_seq goes up by one per request), the Link answers (ack_seq = req_seq when done).
-enum { REQ_NONE, REQ_WIFI_SCAN, REQ_WIFI_JOIN, REQ_RA_LOGIN, REQ_RA_LOGOUT, REQ_SAVES, REQ_LANG, REQ_DRIVE };  // req_arg: the SAROO's lang_id; REQ_DRIVE: req_text[0] connect|disconnect|sync
+enum { REQ_NONE, REQ_WIFI_SCAN, REQ_WIFI_JOIN, REQ_RA_LOGIN, REQ_RA_LOGOUT, REQ_SAVES, REQ_LANG, REQ_DRIVE, REQ_SET, REQ_GAME };  // req_arg: the SAROO's lang_id; REQ_DRIVE: req_text[0] connect|disconnect|sync
+// REQ_SET: req_text[0] one of SET_KEYS, req_text[1] its new value (a number)
+// REQ_GAME: req_text[0] the game's place in the SAROO's list (IMGINFO, decimal), req_text[1] "" (tell), "exmem=<0|1|2>" or
+// "remove"; the answer in game
 // The Link asks (cmd_seq), the menu answers (cmd_done = cmd_seq).
 enum { CMD_NONE, CMD_LAUNCH };  // cmd_arg: the game's place in the SAROO's list (IMGINFO)
 // What the menu shows, for the Link to know what to keep fresh.
 enum { SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES };
 enum { FLAG_WIFI = 1, FLAG_RA = 2, FLAG_AP = 4 };
 enum { DRIVE_OFF, DRIVE_ASKING, DRIVE_CODE, DRIVE_ON, DRIVE_ERROR };  // drive.cpp's states
+// The card's settings on the Settings tab, as card[] holds them. music, background: 0 none on the card, 1 on, 2
+// put aside (the file renamed *.off, so the SAROO does not find it).
+#define SET_KEYS {"sort_mode", "auto_update", "music", "background"}
+enum { SET_SORT, SET_UPDATE, SET_MUSIC, SET_BACKGROUND, SETS };
 enum { MAIL_NETS = 8, MAIL_SAVES = 8, MAIL_GAMES = 2048, MAIL_QR = 2044 };
 
 struct mail_net { char ssid[33]; uint8_t level, lock, pad; };              // level 0..4
 struct mail_save { char name[12], when[12]; uint32_t blocks; };
 struct mail_qr { uint32_t n; uint8_t m[MAIL_QR]; };                         // n*n modules, 1 = dark
 // last: when the newest copy went up ("dd/mm HH:MM UTC"); busy: "sending", "listing", "restoring" or ""
+// A game of the list, for its Options screen. exmem: 0 none, 1 the 1 MB cartridge, 2 the 4 MB one.
+struct mail_game { uint32_t index, known, exmem, files; char folder[64], gid[20]; };
 struct mail_drive { uint32_t state, copies; char code[16], account[48], last[20], busy[12], error[48]; };
 
 struct mail {
@@ -61,6 +70,11 @@ struct mail {
 	struct mail_drive drive;
 	uint8_t pad5[0x2C00 - 0x2A98];
 	struct mail_qr drive_qr;
+	// 0x3400 the card's settings (SET_*), and whether the Link has read them (0: not yet)
+	uint32_t card_known, card[SETS];
+	uint8_t pad6[0x3480 - 0x3414];
+	// 0x3480 the game of REQ_GAME
+	struct mail_game game;
 };
 
 #define MAIL_OFF(field) ((uint32_t)__builtin_offsetof(struct mail, field))
@@ -76,3 +90,5 @@ _Static_assert(__builtin_offsetof(struct mail, profile) == 0x2000, "mail layout"
 _Static_assert(__builtin_offsetof(struct mail, nsaves) == 0x2800, "mail layout");
 _Static_assert(__builtin_offsetof(struct mail, drive) == 0x2A00, "mail layout");
 _Static_assert(__builtin_offsetof(struct mail, drive_qr) == 0x2C00, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, card_known) == 0x3400, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, game) == 0x3480, "mail layout");

@@ -3,7 +3,12 @@ TP   := ../third_party
 TUSB := $(TP)/tinyusb/src
 COM  := ../fw-usbtest/src
 
-SRC := src/link.c $(COM)/monitor.c $(COM)/usb_descriptors.c \
+# The SAROO's own FatFs (tpunix/SAROO, Firm_MCU/FatFS at the menu's SAROO_REV), fetched, never kept here: src/ff_link.c.
+SAROO_REV = c31bf6192eff59533d7268dfdf6c791f11a1f7c9
+SAROO_GIT ?= https://github.com/tpunix/SAROO
+FF  := build/ff
+
+SRC := src/link.c src/ff_link.c $(FF)/ffunicode.c $(COM)/monitor.c $(COM)/usb_descriptors.c \
        $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c \
        $(TUSB)/device/usbd.c \
        $(TUSB)/class/cdc/cdc_device.c \
@@ -11,7 +16,7 @@ SRC := src/link.c $(COM)/monitor.c $(COM)/usb_descriptors.c \
 
 CFLAGS := -mcpu=cortex-m7 -mthumb -mfloat-abi=soft -Os -g -std=gnu11 -Wall -Wno-array-bounds \
           -ffunction-sections -fdata-sections -fno-common \
-          -DSTM32H750xx -Ibuild -I$(COM) -I$(TUSB) \
+          -DSTM32H750xx -Ibuild -I$(FF) -I$(COM) -I$(TUSB) \
           -I$(TP)/CMSIS_6/CMSIS/Core/Include -I$(TP)/cmsis_device_h7/Include
 LDFLAGS := -T link.ld -nostartfiles -Wl,--gc-sections -Wl,--print-memory-usage \
            --specs=nano.specs --specs=nosys.specs
@@ -36,6 +41,13 @@ build/agent_blob.h: ../ss-agent/build/agent.bin
 build/control_blob.h: ../ss-agent/build/control.bin
 	@mkdir -p build
 	head -c 256 $< | xxd -i -n control_blob > $@
+
+$(FF)/ff.c:
+	rm -rf build/saroo $(FF)
+	git clone -q --no-checkout $(SAROO_GIT) build/saroo
+	git -C build/saroo checkout -q $(SAROO_REV) -- Firm_MCU/FatFS
+	mv build/saroo/Firm_MCU/FatFS $(FF) && rm -rf build/saroo
+$(FF)/ffunicode.c: $(FF)/ff.c
 
 build/mculink.elf: $(SRC) $(COM)/tusb_config.h $(COM)/monitor.h link.ld build/agent_blob.h build/control_blob.h
 	@mkdir -p build

@@ -9,9 +9,11 @@
 #include <algorithm>
 #include <time.h>
 #include <vector>
+#include "card_path.h"
 #include "cart.h"
 #include "drive.h"
 #include "files.h"
+#include "games.h"
 #include "games_list.h"
 #include "qrcode.h"
 #include "ra.h"
@@ -126,6 +128,124 @@ static void put_drive(bool force) {
     if ((force || code != qr_shown) && put_qr(OFF(drive_qr), code ? "https://www.google.com/device" : "")) qr_shown = code;
 }
 
+// The card's settings for the Settings tab: two numbers of saroocfg.txt, and whether the menu's music and picture
+// are there, put aside (*.off: the SAROO does not look for those names) or missing.
+static const char *const MUSIC[] = {"/SAROO/bgsound.pcm", "/SAROO/bgsound_r.pcm"}, *const PICTURE[] = {"/SAROO/mainmenu_bg.gif"};
+static const char *const SET_NAMES[] = SET_KEYS;
+
+static uint32_t aside(const char *const *files, int n, const String &listing) {
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++) {
+        String name = String(files[i]).substring(7);
+        const char *at = listing.c_str(), *entry;
+        bool dir;
+        uint32_t size;
+        for (size_t k; ls_entry(at, dir, size, entry, k);) {
+            String e(entry, k);
+            if (!dir && e.equalsIgnoreCase(name)) v = 1;
+            if (!dir && e.equalsIgnoreCase(name + ".off") && !v) v = 2;
+        }
+    }
+    return v;
+}
+
+static bool read_card(uint32_t v[SETS]) {
+    String listing;
+    if (!cart_files_ok() || !cart_take(5000)) return false;
+    bool ok = cart_cmd("ls /SAROO", &listing, 3000);
+    cart_give();
+    if (!ok) return false;
+    v[SET_SORT] = config_value("sort_mode", 0);
+    v[SET_UPDATE] = config_value("auto_update", 0);
+    v[SET_MUSIC] = aside(MUSIC, 2, listing);
+    v[SET_BACKGROUND] = aside(PICTURE, 1, listing);
+    return true;
+}
+
+static void put_card() {
+    uint32_t got[SETS], v[1 + SETS];
+    if (!there || !read_card(got)) return;
+    put32((uint8_t *)&v[0], 1);
+    for (int i = 0; i < SETS; i++) put32((uint8_t *)&v[1 + i], got[i]);
+    wr(OFF(card_known), v, sizeof v);
+}
+
+// music, background: 1 back where the SAROO looks, 2 put aside. ok: it was done.
+static String set_card(const char *key, int value, bool pt, bool *done = nullptr) {
+    int which = -1, err = 0;
+    for (int i = 0; i < SETS; i++)
+        if (!strcmp(key, SET_NAMES[i])) which = i;
+    if (which == SET_SORT && value >= 0 && value <= 2) err = config_set("sort_mode", String(value)) ? 0 : 99;
+    else if (which == SET_UPDATE && (value == 0 || value == 1)) err = config_set("auto_update", String(value)) ? 0 : 99;
+    else if ((which == SET_MUSIC || which == SET_BACKGROUND) && (value == 1 || value == 2)) {
+        const char *const *files = which == SET_MUSIC ? MUSIC : PICTURE;
+        String listing;
+        if (!cart_take(5000)) return pt ? "O SAROO está ocupado." : "The SAROO is busy.";
+        cart_cmd("ls /SAROO", &listing, 3000);
+        cart_give();
+        for (int i = 0; i < (which == SET_MUSIC ? 2 : 1) && !err; i++) {
+            const char *one[] = {files[i]};
+            uint32_t now = aside(one, 1, listing);
+            if (value == 2 && now == 1) err = card_move(files[i], String(files[i]) + ".off");
+            if (value == 1 && now == 2) err = card_move(String(files[i]) + ".off", files[i]);
+        }
+    } else err = 400;
+    logf("menu: %s = %d: %d", key, value, err);
+    put_card();
+    if (done) *done = !err;
+    if (err == -4) return pt ? "Arquivo grande demais pra mover assim." : "That file is too big to move this way.";
+    if (err) return pt ? "Não deu pra mudar." : "Could not change it.";
+    return pt ? "Salvo. Vale quando ligar de novo." : "Saved. Counts from the next power-on.";
+}
+
+// A game of the SAROO's list for its Options screen on the TV: what it is, its expansion memory, or gone.
+static String game_request(const char *place, const char *what, bool pt) {
+    mail_game g = {};
+    uint32_t index = atoi(place);
+    uint8_t *info = (uint8_t *)ps_malloc(IMGINFO_BYTES);
+    String folder, said;
+    bool ok = info && cart_take(3000);
+    if (ok) ok = cart_read(IMGINFO, info, IMGINFO_BYTES), cart_give();
+    uint32_t count = ok ? info[0] | info[1] << 8 | info[2] << 16 | info[3] << 24 : 0;
+    if (index < count && 8 + 4 * count <= IMGINFO_BYTES) {
+        const uint8_t *p = info + 4 + 4 * index;
+        uint32_t at = p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24;
+        if (at < IMGINFO_BYTES) folder = String((const char *)info + at).substring(0, 160);
+        if (folder.indexOf('/') > 0) folder = folder.substring(0, folder.indexOf('/'));
+    }
+    free(info);
+    // ponytail: the folder is taken from /SAROO/ISO; a card with categories (folders of folders) is not handled.
+    if (!folder.length()) return pt ? "Não achei esse jogo." : "That game was not found.";
+    String dir = String(GAMES_DIR) + "/" + folder, gid;
+    uint8_t header[512];
+    if (cart_files_ok() && cart_take(5000)) {
+        if (game_header(dir, header)) gid = String((const char *)header + 0x20, 16);
+        cart_give();
+    }
+    String w = what;
+    if (w.startsWith("exmem=") && gid.length()) {
+        int n = w.substring(6).toInt();
+        bool done = config_game_set(gid, "exmem_", n == 1 ? "exmem_1M" : n == 2 ? "exmem_4M" : "");
+        said = done ? (pt ? "Salvo. Vale quando o jogo abrir." : "Saved. Counts when the game starts.") : (pt ? "Não deu pra salvar." : "Could not save it.");
+    } else if (w.startsWith("exmem=")) {
+        said = pt ? "Esse disco não tem um id que o SAROO leia." : "This disc has no id the SAROO reads.";
+    } else if (w == "remove") {
+        int err = card_rmdir(dir);
+        logf("menu: %s removed from the TV: %d", dir.c_str(), err);
+        games_scan();
+        said = err ? (pt ? "Não deu pra apagar tudo." : "Could not remove all of it.") : (pt ? "Apagado. Sai da lista quando ligar de novo." : "Removed. It leaves the list at the next power-on.");
+        if (!err) folder = "";
+    }
+    String section = gid.length() ? config_game(gid) : "";
+    put32((uint8_t *)&g.index, index);
+    put32((uint8_t *)&g.known, 1);
+    put32((uint8_t *)&g.exmem, section.indexOf("exmem_4M") >= 0 ? 2 : section.indexOf("exmem_1M") >= 0 ? 1 : 0);
+    strlcpy(g.folder, folder.c_str(), sizeof g.folder);
+    strlcpy(g.gid, gid.c_str(), sizeof g.gid);
+    wr(OFF(game), &g, sizeof g);
+    return said;
+}
+
 // Which games of the SAROO's list (IMGINFO: the category on the TV) have achievements: the folder of each.
 static void put_games(bool force) {
     static uint8_t last[64];
@@ -191,9 +311,18 @@ static String scan_networks(bool pt) {
     return String(seen.size()) + (pt ? " redes" : " networks");
 }
 
+// The saves the TV lists, as saves_erase wants them.
+struct Shown {
+    int slot;
+    uint16_t block;
+    char name[12];
+};
+static Shown shown_saves[MAIL_SAVES];
+
 static String list_saves(bool pt) {
     String note = link_copy_saves();
     std::vector<SsSave> all;
+    std::vector<int> slots;
     uint8_t *data;
     size_t size;
     if (saves_copy(data, size)) {
@@ -201,11 +330,19 @@ static String list_saves(bool pt) {
         static SsSave got[64];
         for (int g = 1; g <= games; g++) {
             int n = ss_list(data + g * SS_AREA, got, 64);
-            for (int i = 0; i < n && i < 64; i++) all.push_back(got[i]);
+            for (int i = 0; i < n && i < 64; i++) all.push_back(got[i]), slots.push_back(g);
         }
         free(data);
     }
-    std::sort(all.begin(), all.end(), [](const SsSave &a, const SsSave &b) { return a.date > b.date; });
+    std::vector<size_t> order;
+    for (size_t i = 0; i < all.size(); i++) order.push_back(i);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return all[a].date > all[b].date; });
+    std::vector<SsSave> sorted;
+    for (size_t i : order) sorted.push_back(all[i]);
+    memset(shown_saves, 0, sizeof shown_saves);
+    for (size_t i = 0; i < order.size() && i < MAIL_SAVES; i++)
+        shown_saves[i] = {slots[order[i]], all[order[i]].block, {}}, memcpy(shown_saves[i].name, all[order[i]].name, 12);
+    all = sorted;
     uint8_t buf[8 + MAIL_SAVES * sizeof(mail_save)] = {};
     uint32_t bytes = 0;
     for (size_t i = 0; i < all.size(); i++) {
@@ -262,6 +399,12 @@ static void handle(uint32_t seq, uint32_t req, uint32_t lang, const char *a, con
         ra_logout();
         for (int i = 0; i < 20 && ra_state().user.length(); i++) wait(250);
         answer(seq, 0, pt ? "Saiu da conta." : "Signed out.");
+    } else if (req == REQ_SAVES && !strcmp(a, "delete")) {
+        int i = atoi(b);
+        bool ok = i >= 0 && i < MAIL_SAVES && shown_saves[i].slot && saves_erase(shown_saves[i].slot, shown_saves[i].block, shown_saves[i].name);
+        logf("menu: save %d deleted from the TV: %s", i, ok ? "ok" : "FAILED");
+        list_saves(pt);  // the list on the TV without it
+        answer(seq, !ok, ok ? (pt ? "Save apagado do cartão." : "Save deleted from the card.") : (pt ? "Não deu pra apagar." : "Could not delete it."));
     } else if (req == REQ_SAVES) {
         answer(seq, 0, list_saves(pt));
     } else if (req == REQ_DRIVE) {
@@ -276,6 +419,10 @@ static void handle(uint32_t seq, uint32_t req, uint32_t lang, const char *a, con
         bool ok = lang < 14 && config_set("lang_id", String(lang));  // language.c has 14
         logf("menu: lang_id %lu %s", (unsigned long)lang, ok ? "saved on the card" : "NOT saved");
         answer(seq, !ok, ok ? (pt ? "Idioma salvo no cartão." : "Language saved on the card.") : (pt ? "Não deu pra salvar o idioma." : "Could not save the language."));
+    } else if (req == REQ_GAME) {
+        answer(seq, 0, game_request(a, b, pt));
+    } else if (req == REQ_SET) {
+        answer(seq, 0, set_card(a, atoi(b), pt));
     } else {
         answer(seq, 1, "?");
     }
@@ -307,6 +454,7 @@ static void poll() {
     bool fresh = !was;
     if (fresh || polls % 4 == 0) put_state(fresh), put_drive(fresh);
     if (fresh || polls % 8 == 0) put_games(fresh);
+    if (fresh || polls % 240 == 0) put_card();  // the page may change them too: every minute
     polls++;
     uint32_t seq = be32(head + OFF(req_seq));
     if (seq == be32(head + OFF(ack_seq))) return;
@@ -330,6 +478,21 @@ static void task(void *) {
         if (cart_ready) poll();
         else there = alive = false;
     }
+}
+
+void menu_link_web(WebServer &web) {
+    web.on("/api/settings", HTTP_ANY, [&web] {
+        if (web.method() == HTTP_POST) {
+            bool done = false;
+            String said = set_card(web.arg("key").c_str(), web.arg("value").toInt(), false, &done);
+            return web.send(done ? 200 : 500, "text/plain", said);
+        }
+        uint32_t v[SETS];
+        if (!read_card(v)) return web.send(409, "text/plain", "the card can only be reached in the SAROO's menu, with no game running");
+        String out = "{";
+        for (int i = 0; i < SETS; i++) out += String(i ? "," : "") + "\"" + SET_NAMES[i] + "\":" + v[i];
+        web.send(200, "application/json", out + "}");
+    });
 }
 
 void menu_link_begin() { xTaskCreate(task, "menu_link", 8192, nullptr, 2, nullptr); }

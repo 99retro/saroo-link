@@ -589,6 +589,8 @@ void setup() {
     web.serveStatic("/saves/", LittleFS, "/saves/");
     saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
     files_begin(web);
+    covers_begin(web);
+    menu_link_web(web);
     web.begin();
     bridge.begin();
     xTaskCreate(bridge_task, "bridge", 8192, nullptr, 3, nullptr);
