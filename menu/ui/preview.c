@@ -8,6 +8,7 @@
 
 static unsigned char fb[UI_W * UI_H], bg[UI_W * UI_H * 3];
 static int has_bg;
+static unsigned int pal[UI_PALETTE_N];
 
 int ui_wide(int x, int y, int ucs, int c, int draw)  // the menu uses the SAROO's fonts; here a box
 {
@@ -37,7 +38,7 @@ static void png(const char *path)
 		for (int x = 0; x < W; x++) {
 			int c = fb[(y / S) * UI_W + x / S];
 			unsigned char *b = bg + ((y / S) * UI_W + x / S) * 3;  // the card's picture, at the 12/32 link_init asks for (CCRNA)
-			unsigned v = c ? ui_palette[c] : has_bg ? b[0] * 3 / 8 | b[1] * 3 / 8 << 8 | b[2] * 3 / 8 << 16 : (((x / 12) ^ (y / 12)) & 1 ? 0x505050 : 0x303030);
+			unsigned v = c ? pal[c] : has_bg ? b[0] * 3 / 8 | b[1] * 3 / 8 << 8 | b[2] * 3 / 8 << 16 : (((x / 12) ^ (y / 12)) & 1 ? 0x505050 : 0x303030);
 			*p++ = v & 0xff; *p++ = v >> 8 & 0xff; *p++ = v >> 16 & 0xff;
 		}
 	}
@@ -58,6 +59,7 @@ int main(int argc, char **argv)
 	const char *dir = argc > 1 ? argv[1] : ".";
 	int pt = !(argc > 2 && !strcmp(argv[2], "en"));
 	ui_fb = fb;
+	ui_theme(0, pal);
 	FILE *pic = argc > 3 ? fopen(argv[3], "rb") : 0;  // 320x240 RGB: the screens as with a picture on the card
 	if (pic) has_bg = ui_sky_clear = fread(bg, 1, sizeof bg, pic) == sizeof bg, fclose(pic);
 	struct ui_state st = {
@@ -142,6 +144,23 @@ int main(int argc, char **argv)
 			memset(fb, 0, sizeof fb);
 			ui_draw(s, &st);
 			snprintf(path, sizeof path, "%s/8-drive-on.png", dir);
+			png(path);
+		}
+	}
+	for (int t = 0; t < UI_THEMES; t++) {  // every theme, on the main menu and on Settings
+		char path[512];
+		ui_theme(t, pal);
+		st.theme_name = ui_theme_name(t);
+		for (int s = 0; s < 2; s++) {
+			st.cur = s;
+			if (!s) {
+				st.title = "SAROO", st.right = "v0.9", st.icon = S_CART, st.n = 5;
+				for (int i = 0; i < 5; i++) st.items[i] = pt ? main_pt[i] : main_en[i], st.marks[i] = 0;
+				memcpy(st.hints, list_hints, sizeof st.hints);
+			} else memcpy(st.hints, link_hints, sizeof st.hints);
+			memset(fb, 0, sizeof fb);
+			ui_draw(s ? UI_SETTINGS : UI_LIST, &st);
+			snprintf(path, sizeof path, "%s/theme-%02d-%s-%d.png", dir, t, ui_theme_name(t), s);
 			png(path);
 		}
 	}

@@ -19,6 +19,10 @@ void ui_key(int x, int y, int w, int h, int down);
 void ui_sky(void);
 void ui_sky_rows(int y0, int y1);
 extern int ui_sky_clear;
+// The themes: the palette (UI_PALETTE_N colours, as the menu's CRAM wants them) of theme n, 0 the menu's own.
+#define UI_THEMES 13
+void ui_theme(int n, unsigned int *out);
+const char *ui_theme_name(int n);
 void ui_sprite(int id, int x, int y);
 // Text in Jersey 10, UTF-8. Returns the x after it. y is the top of a FONT_H line.
 int ui_text(int x, int y, const char *s, int c);
@@ -56,6 +60,7 @@ struct ui_state {
 	// Google Drive: state as link_mail.h's DRIVE_*; code while one waits to be typed (the QR is the page's)
 	int game_known, game_exmem, game_cover; const char *game_name, *game_gid;  // UI_GAME: one game's options
 	int card_known, card[4];  // the card's settings (link_mail.h: SET_*); known: the Link has read them
+	const char *theme_name;
 	int drive_state, drive_copies, drive_saves; const char *drive_code, *drive_account, *drive_last, *drive_busy, *drive_error;
 };
 

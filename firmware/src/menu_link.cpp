@@ -176,6 +176,7 @@ static bool read_card(uint32_t v[SETS]) {
     v[SET_UPDATE] = config_value("auto_update", 0);
     v[SET_MUSIC] = aside(MUSIC, 2, listing);
     v[SET_BACKGROUND] = aside(PICTURE, 1, listing);
+    v[SET_THEME] = config_value("link_theme", 0);
     return true;
 }
 
@@ -194,6 +195,7 @@ static String set_card(const char *key, int value, bool pt, bool *done = nullptr
         if (!strcmp(key, SET_NAMES[i])) which = i;
     if (which == SET_SORT && value >= 0 && value <= 2) err = config_set("sort_mode", String(value)) ? 0 : 99;
     else if (which == SET_UPDATE && (value == 0 || value == 1)) err = config_set("auto_update", String(value)) ? 0 : 99;
+    else if (which == SET_THEME && value >= 0 && value < 64) err = config_set("link_theme", String(value)) ? 0 : 99;
     else if ((which == SET_MUSIC || which == SET_BACKGROUND) && (value == 1 || value == 2)) {
         const char *const *files = which == SET_MUSIC ? MUSIC : PICTURE;
         String listing;
@@ -212,7 +214,8 @@ static String set_card(const char *key, int value, bool pt, bool *done = nullptr
     if (done) *done = !err;
     if (err == -4) return pt ? "Arquivo grande demais pra mover assim." : "That file is too big to move this way.";
     if (err) return pt ? "Não deu pra mudar." : "Could not change it.";
-    return pt ? "Salvo. Vale quando ligar de novo." : "Saved. Counts from the next power-on.";
+    if (which == SET_SORT || which == SET_UPDATE) return pt ? "Salvo. Vale quando ligar de novo." : "Saved. Counts from the next power-on.";
+    return pt ? "Salvo no cartão." : "Saved on the card.";
 }
 
 // A game of the SAROO's list for its Options screen on the TV: what it is, its expansion memory, or gone.

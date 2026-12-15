@@ -126,3 +126,57 @@ void ui_qr(int x, int y, const unsigned char *m, int n, int scale)
 		for (int i = 0; i < n; i++)
 			if (m[j * n + i]) ui_rect(x + (i + 2) * scale, y + (j + 2) * scale, scale, scale, P_INK);
 }
+
+// ---------------------------------------------------------------- themes
+
+// A theme is the menu's own palette with six colours of its own (red, green, blue): the backdrop's top and bottom,
+// the selection, the accent, the text, and a tint for the panels' greys (128: as they are).
+static const struct { const char *name; unsigned char c[6][3]; } themes[UI_THEMES - 1] = {
+	{"Neon", {{42, 8, 69}, {10, 0, 20}, {192, 22, 122}, {0, 240, 255}, {245, 235, 255}, {128, 112, 140}}},
+	{"Sunset", {{168, 58, 26}, {42, 10, 46}, {184, 67, 31}, {255, 210, 62}, {255, 240, 225}, {140, 120, 112}}},
+	{"Forest", {{31, 107, 58}, {6, 24, 14}, {47, 125, 50}, {200, 230, 74}, {236, 245, 230}, {112, 136, 112}}},
+	{"Ocean", {{14, 90, 138}, {3, 18, 31}, {15, 111, 168}, {95, 224, 255}, {230, 242, 250}, {108, 124, 144}}},
+	{"Cherry", {{138, 18, 48}, {26, 3, 8}, {176, 30, 60}, {255, 176, 192}, {255, 236, 240}, {144, 112, 118}}},
+	{"Grape", {{74, 42, 138}, {14, 6, 32}, {106, 63, 192}, {224, 176, 255}, {242, 234, 255}, {124, 112, 148}}},
+	{"Amber", {{42, 26, 0}, {5, 3, 0}, {122, 74, 0}, {255, 176, 0}, {255, 200, 96}, {144, 124, 96}}},
+	{"Matrix", {{0, 40, 10}, {0, 4, 0}, {0, 96, 32}, {64, 255, 96}, {160, 255, 170}, {104, 140, 108}}},
+	{"Mono", {{58, 58, 58}, {10, 10, 10}, {90, 90, 90}, {255, 255, 255}, {240, 240, 240}, {132, 132, 118}}},
+	{"Ice", {{64, 128, 176}, {12, 36, 64}, {58, 122, 184}, {255, 255, 255}, {240, 250, 255}, {116, 128, 148}}},
+	{"Lava", {{192, 42, 10}, {26, 4, 0}, {208, 74, 16}, {255, 224, 96}, {255, 240, 224}, {148, 116, 104}}},
+	{"Pocket", {{48, 98, 48}, {15, 56, 15}, {48, 98, 48}, {155, 188, 15}, {155, 188, 15}, {110, 140, 90}}},
+};
+
+const char *ui_theme_name(int n) { return n > 0 && n < UI_THEMES ? themes[n - 1].name : "Saturn"; }
+
+// k/n of the way from a to b, as a CRAM colour.
+static unsigned int mix(const unsigned char *a, const unsigned char *b, int k, int n)
+{
+	unsigned int v = 0;
+	for (int i = 2; i >= 0; i--) v = v << 8 | (unsigned char)(a[i] + (b[i] - a[i]) * k / n);
+	return v;
+}
+
+void ui_theme(int n, unsigned int *out)
+{
+	static const unsigned char black[3] = {0, 0, 0}, white[3] = {255, 255, 255};
+	static const unsigned char grey[] = {P_K0, P_K1, P_K2, P_K3, P_K4, P_K5, P_SCREEN, P_SCREEN_LO, P_FIELD};
+	for (int i = 0; i < UI_PALETTE_N; i++) out[i] = ui_palette[i];
+	if (n <= 0 || n >= UI_THEMES) return;
+	const unsigned char (*c)[3] = themes[n - 1].c;
+	for (int k = 0; k < P_SKY_N; k++) out[P_SKY + k] = mix(c[0], c[1], k, P_SKY_N - 1);
+	out[P_SEL] = out[P_SEL - 1] = mix(c[2], c[2], 0, 1);
+	out[P_SEL_HI] = mix(c[2], white, 1, 4);
+	out[P_SEL_LO] = mix(c[2], black, 1, 2);
+	out[P_GOLD] = mix(c[3], c[3], 0, 1);
+	out[P_GOLD2] = mix(c[3], black, 1, 4);
+	out[P_PALE] = mix(c[4], c[4], 0, 1);
+	out[P_SOFT] = mix(c[4], black, 1, 4);
+	for (unsigned i = 0; i < sizeof grey; i++) {
+		unsigned int was = ui_palette[grey[i]], v = 0;
+		for (int ch = 2; ch >= 0; ch--) {
+			unsigned int x = (was >> (ch * 8) & 255) * c[5][ch] / 128;
+			v = v << 8 | (x > 255 ? 255 : x);
+		}
+		out[grey[i]] = v;
+	}
+}

@@ -99,6 +99,18 @@ diff --color -ru a/language.c b/language.c
  
  
  /******************************************************************************/
+diff --color -ru a/ldscript b/ldscript
+--- a/ldscript	2026-12-15 15:02:29
++++ b/ldscript	2026-12-15 15:02:29
+@@ -38,7 +38,7 @@
+ 	    __bss_start = .;
+ 		*(.bss);
+ 		__stack_start = .;
+-		. = . + 16384;
++		. = . + 12288;  /* the Link's menu: 4 KB of the stack's 16 for its code; 449 bytes of it were seen used on a console */
+ 		__stack_end = .;
+     	__bss_end = .;
+ 	}
 diff --color -ru a/main.c b/main.c
 --- a/main.c	2026-12-14 11:42:39
 +++ b/main.c	2026-12-14 11:42:39

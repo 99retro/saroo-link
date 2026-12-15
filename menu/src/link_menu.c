@@ -53,6 +53,10 @@ static char title[64], status[64], ack[64];
 static int inited, agent_ok, alive;
 static u32 last_beat, quiet = 1000, every, last_sum, pending, pending_for;
 static int saved_lang, built_lang;  // the lang_id on the card, the one main_menu's texts are in
+static int theme, saved_theme, theme_known;  // ui.h's theme on the TV, the one on the card, and whether that was read
+static int applying = -1, apply_to;  // the card's setting (SET_*) asked of the Link, to count at once when it is done
+static int picture_off;              // the card's picture was put aside since power on: the SAROO may still hold it
+static u16 layers = 0x0003;          // BGON as gif_timer left it (the register does not read back)
 
 #define T(en, pt) (st.lang ? (pt) : (en))
 
@@ -92,10 +96,19 @@ static int put_agent(void)
 	return hits == 4 && rc[0] == 0x4f22 && (rc[0x18 / 2] & 0xf0ff) == 0x400b;
 }
 
+static void set_theme(int n)
+{
+	unsigned int pal[UI_PALETTE_N];
+	volatile u32 *cram = (volatile u32 *)VDP2_CRAM;
+	ui_theme(n, pal);
+	for (int i = 0; i < UI_PALETTE_N; i++) cram[i] = pal[i];
+	theme = n;
+	st.theme_name = ui_theme_name(n);
+}
+
 static void link_init(void)
 {
-	volatile u32 *cram = (volatile u32 *)VDP2_CRAM;
-	for (unsigned i = 0; i < sizeof ui_palette / sizeof *ui_palette; i++) cram[i] = ui_palette[i];
+	set_theme(0);
 	ui_fb = (u8 *)VDP2_VRAM;
 	ui_pitch = 512;
 	if (RD(magic) != MAIL_MAGIC) memset(mb, 0, sizeof *mb);  // power on: whatever the SDRAM held
@@ -144,7 +157,8 @@ void link_patch_game(char *id)
 // The MCU's cover, into the box beside the list (gif_timer, main.c). Covers are 128 wide; taller ones are cut.
 void link_cover(int flag, int *w, int *h, int *x, int *y)
 {
-	int clear = flag < 3;  // the card's background picture is in the layer: our backdrop makes way for it
+	int clear = flag < 3 && !picture_off;  // the card's background picture is in the layer: our backdrop makes way for it
+	layers = flag == 3 ? 0x0203 : 0x0003;
 	if (clear != ui_sky_clear) {
 		ui_sky_clear = clear;
 		if (shown) ui_draw(screen, &st);
@@ -247,6 +261,11 @@ static int tick(void)
 	if (++every < 30) return 0;
 	every = 0;
 	fill_link();
+	if (!theme_known && alive && RD(card_known)) {  // the theme chosen before this power on
+		theme_known = 1;
+		saved_theme = RD(card[SET_THEME]) < UI_THEMES ? RD(card[SET_THEME]) : 0;
+		if (saved_theme != theme) set_theme(saved_theme);
+	}
 	u32 sum = alive + bars(st.rssi) * 7, *p = (u32 *)&mb->flags;
 	for (int i = 0; i < 0x80 / 4; i++)
 		if (i != 1) sum = sum * 31 + p[i];  // all but the signal (it moves all the time; its bars count)
@@ -360,6 +379,38 @@ static int save_lang(void)
 	return 1;
 }
 
+// So does a theme, once the pad rests on one.
+static int save_theme(void)
+{
+	static const char *const keys[] = SET_KEYS;
+	static char v[4];
+	if (theme == saved_theme || !theme_known || !alive || pending) return 0;
+	saved_theme = theme;
+	snprintf(v, sizeof v, "%d", theme);
+	ask(REQ_SET, keys[SET_THEME], v, T("Saving the theme...", "Salvando o tema..."));
+	return 1;
+}
+
+// A setting of the card's that the Link has just changed counts at once: the SAROO reads the card's music and
+// picture only when told to.
+static void apply(void)
+{
+	int set = applying;
+	applying = -1;
+	if (set < 0 || (int)RD(card[set]) != apply_to) return;
+	if (set == SET_MUSIC && apply_to == 1) {
+		SS_ARG = 0, SS_CMD = SSCMD_STARTUP;  // as at power on and at every RESET: the music opened again and played
+	} else if (set == SET_MUSIC) {
+		CDCMD c = {0x11ff, 0xffff, 0, 0}, r;  // Seek to nowhere: a pause
+		cdc_cmd(0, &c, &r, "pause");
+	} else if (apply_to == 1) {
+		picture_off = 0;
+		SS_ARG = 0xc000, SS_CMD = SSCMD_SELECT;  // as when the list of games closes: the picture decoded again
+	} else {
+		picture_off = 1, ui_sky_clear = 0;
+	}
+}
+
 void draw_menu_frame(MENU_DESC *m)
 {
 	if (!inited) link_init();
@@ -404,7 +455,8 @@ void menu_timer(MENU_DESC *m)
 {
 	if (!vblank()) return;
 	int changed = tick();
-	if (changed == 2 || save_lang()) ui_draw_footer(&st);
+	if (changed == 2 && applying >= 0) apply(), draw_menu_frame(m);  // asked in Settings, answered after it closed
+	if (changed == 2 || save_lang() || save_theme()) ui_draw_footer(&st);
 	if (changed == 1 && m == shown) {
 		ui_draw_header(&st);
 		if (screen == UI_GAMES) fill_menu(m), ui_draw_rows(screen, &st);
@@ -576,12 +628,18 @@ static void change(int row, int dir)
 		for (int k = dir < 0 ? LANGS - 1 : 1; k; k--) lang_next();  // lang_next goes round
 		return;
 	}
+	if (row == 1) {  // on the TV now; to the card when the pad rests (save_theme)
+		set_theme((theme + UI_THEMES + dir) % UI_THEMES);
+		theme_known = 1;
+		return;
+	}
 	if (!st.card_known) {
 		st.status = (char *)T("The Link has not read the card yet.", "O Link ainda não leu o cartão.");
 		return;
 	}
-	static const int row_set[SETS] = {SET_SORT, SET_MUSIC, SET_BACKGROUND, SET_UPDATE};  // the rows as screens.c draws them
-	int set = row_set[row - 1], now = st.card[set], next;
+	if (pending) return;  // one at a time: the answer says which to make count (apply)
+	static const int row_set[] = {SET_SORT, SET_MUSIC, SET_BACKGROUND, SET_UPDATE};  // the rows as screens.c draws them
+	int set = row_set[row - 2], now = st.card[set], next;
 	if (set == SET_SORT) next = (now + 3 + dir) % 3;
 	else if (set == SET_UPDATE) next = !now;
 	else if (now == 0) {
@@ -590,12 +648,12 @@ static void change(int row, int dir)
 		return;
 	} else next = now == 1 ? 2 : 1;
 	v[0] = '0' + next, v[1] = 0;
+	applying = set, apply_to = next;
 	ask(REQ_SET, keys[set], v, T("Saving on the card...", "Salvando no cartão..."));
 }
 
 static void link_screens(void)
 {
-	u16 bgon = BGON;
 	BGON = ui_sky_clear ? 0x0003 : 0x0001;  // a cover's layer off: inside its window it sits over everything
 	int tab = TAB_LINK, draw = 2, erase = 0, sure = 0;  // erase: the save (place + 1) X was pressed on once; sure: so was a sign out
 	st.status = 0;
@@ -613,8 +671,10 @@ static void link_screens(void)
 		u32 c = conio_getc();
 		if (!c) {
 			if (!vblank()) continue;
+			gif_timer();  // the card's picture, when Settings brings it back
 			int changed = tick();
-			if (save_lang() && !changed) changed = 2;  // Settings' language goes to the card here, not only back in the SAROO's menus
+			if (changed == 2) apply();
+			if ((save_lang() || save_theme()) && !changed) changed = 2;  // Settings' language goes to the card here, not only back in the SAROO's menus
 			if (changed) draw = tab == TAB_WIFI || tab == TAB_SAVES ? 1 : 2;
 			if (changed == 1 && draw == 1) fill_link(), ui_draw_header(&st);
 			continue;
@@ -659,7 +719,7 @@ static void link_screens(void)
 		}
 	}
 	WR(screen, SCREEN_MENU);
-	BGON = bgon;
+	BGON = layers;
 }
 
 // X on a game of the list: its options (link_mail.h: REQ_GAME), the Link doing the work on the card.
@@ -668,7 +728,6 @@ static void game_options(MENU_DESC *m)
 	static char place[8], arg[12];
 	static char name[64];
 	int index = page * PAGE_ITEMS + m->current, confirm = 0, draw = 2;
-	u16 bgon = BGON;
 	BGON = 0x0001;
 	snprintf(place, sizeof place, "%d", index);
 	copy(name, st.items[st.cur] ? st.items[st.cur] : "", sizeof name);
@@ -717,7 +776,7 @@ static void game_options(MENU_DESC *m)
 		}
 	}
 	st.status = 0;
-	BGON = bgon;
+	BGON = layers;
 }
 
 // menu_run's keys before the menu's own: START opens the Link's screens. True: the menu is to be drawn again.

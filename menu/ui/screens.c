@@ -261,29 +261,29 @@ static void saves_screen(const struct ui_state *st)
 // Settings: one row per setting, < value > on the right; Language counts at once, the rest from the next power-on.
 static void settings_rows(const struct ui_state *st)
 {
-	static const char *const en[] = {"Language", "Game order", "Menu music", "Menu picture", "Firmware updates"};
-	static const char *const pt[] = {"Idioma", "Ordem dos jogos", "Música do menu", "Fundo do menu", "Atualização"};
-	const char *v[5] = {st->lang_name, "-", "-", "-", "-"};
+	static const char *const en[] = {"Language", "Theme", "Game order", "Menu music", "Menu picture", "Firmware updates"};
+	static const char *const pt[] = {"Idioma", "Tema", "Ordem dos jogos", "Música do menu", "Fundo do menu", "Atualização"};
+	const char *v[6] = {st->lang_name, st->theme_name ? st->theme_name : "Saturn", "-", "-", "-", "-"};
 	if (st->card_known) {
 		static const char *const order[2][3] = {{"as on the card", "A to Z", "Z to A"}, {"como no cartão", "A a Z", "Z a A"}};
 		static const char *const file[2][3] = {{"none on the card", "on", "off"}, {"nenhuma no cartão", "ligada", "desligada"}};
 		static const char *const pic[2][3] = {{"none on the card", "on", "off"}, {"nenhum no cartão", "ligado", "desligado"}};
-		v[1] = order[lang][st->card[0] > 2 ? 2 : st->card[0]];
-		v[2] = file[lang][st->card[2] > 2 ? 0 : st->card[2]];
-		v[3] = pic[lang][st->card[3] > 2 ? 0 : st->card[3]];
-		v[4] = st->card[1] ? T("automatic", "automática") : T("off", "desligada");
+		v[2] = order[lang][st->card[0] > 2 ? 2 : st->card[0]];
+		v[3] = file[lang][st->card[2] > 2 ? 0 : st->card[2]];
+		v[4] = pic[lang][st->card[3] > 2 ? 0 : st->card[3]];
+		v[5] = st->card[1] ? T("automatic", "automática") : T("off", "desligada");
 	}
 	ui_rect(14, TAB_Y + 28, 292, TAB_H - 34, P_SCREEN);
-	for (int i = 0; i < 5; i++) {
-		int y = TAB_Y + 30 + i * (ROW + 3), w = ui_text_w(v[i]), on = i == st->cur;
+	for (int i = 0; i < 6; i++) {
+		int y = TAB_Y + 29 + i * (ROW + 2), w = ui_text_w(v[i]), on = i == st->cur;
 		if (on) row_sel(14, y, 292);
 		ui_text(28, y, lang ? pt[i] : en[i], on ? P_GOLD : P_SOFT);
 		if (on) ui_text(290 - w - 14, y, "<", P_SOFT);
 		ui_text(290 - w, y, v[i], on ? P_PALE : P_SOFT);
 		if (on) ui_text(294, y, ">", P_SOFT);
 	}
-	int y = TAB_Y + 30 + 5 * (ROW + 3) + 6;
-	ui_text_fit(18, y, st->cur == 0 ? T("Applies now, and is saved on the card.", "Vale na hora e fica salvo no cartão.")
+	int y = TAB_Y + 29 + 6 * (ROW + 2) + 2;  // the order and the updates are read by the SAROO only as it powers on
+	ui_text_fit(18, y, st->cur != 2 && st->cur != 5 ? T("Applies now, and is saved on the card.", "Vale na hora e fica salvo no cartão.")
 	                                : T("Saved on the card, for the next power-on.", "Fica no cartão; vale quando ligar de novo."), P_K0, 284);
 }
 

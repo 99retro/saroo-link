@@ -27,9 +27,10 @@ enum { SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES };
 enum { FLAG_WIFI = 1, FLAG_RA = 2, FLAG_AP = 4 };
 enum { DRIVE_OFF, DRIVE_ASKING, DRIVE_CODE, DRIVE_ON, DRIVE_ERROR };  // drive.cpp's states
 // The card's settings on the Settings tab, as card[] holds them. music, background: 0 none on the card, 1 on, 2
-// put aside (the file renamed *.off, so the SAROO does not find it).
-#define SET_KEYS {"sort_mode", "auto_update", "music", "background"}
-enum { SET_SORT, SET_UPDATE, SET_MUSIC, SET_BACKGROUND, SETS };
+// put aside (the file renamed *.off, so the SAROO does not find it). link_theme: ui.h's theme, a key of saroocfg.txt
+// that the SAROO itself does not know.
+#define SET_KEYS {"sort_mode", "auto_update", "music", "background", "link_theme"}
+enum { SET_SORT, SET_UPDATE, SET_MUSIC, SET_BACKGROUND, SET_THEME, SETS };
 enum { MAIL_NETS = 8, MAIL_SAVES = 8, MAIL_GAMES = 2048, MAIL_QR = 2044 };
 
 struct mail_net { char ssid[33]; uint8_t level, lock, pad; };              // level 0..4
@@ -73,7 +74,7 @@ struct mail {
 	struct mail_qr drive_qr;
 	// 0x3400 the card's settings (SET_*), and whether the Link has read them (0: not yet)
 	uint32_t card_known, card[SETS];
-	uint8_t pad6[0x3480 - 0x3414];
+	uint8_t pad6[0x3480 - 0x3404 - 4 * SETS];
 	// 0x3480 the game of REQ_GAME
 	struct mail_game game;
 };
