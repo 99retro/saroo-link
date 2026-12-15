@@ -796,3 +796,40 @@ Ordem segura: Saturn ligado primeiro, cabo USB depois; tirar o cabo antes de des
 - **Controle remoto** (`ss-agent/control.S` em 0x02F20000, `firmware/src/saturn.cpp`): `POST /saturn action=reset` (num jogo: hook → SMPC SYSRES 0x0D; no menu: bit 31 do controle virtual), `action=launch&name=Daytona` (linha do IMGINFO 0x61080000: contagem LE, offsets LE em +4; reset, A, RT por página de 12, DOWN, A; espera LAUNCHES mudar), `action=press&buttons=0x0400`.
 - O controle virtual: o literal de `pad_read` (0x020010E2) em 0x0200301C passa a apontar pra `vpad` (0x02F20040), que soma os bits de +0x100 e conta chamadas em +0x104 (menu vivo). Só vale depois do próximo reset (o Saturn guarda o literal em cache).
 - Limite: jogo travado com interrupções desligadas (CALLS do agente parado) não é alcançável pelo cartucho. Só o botão de reset do console, ou tomada inteligente com Saturn **e** placa juntos (USB nunca ligado com o Saturn desligado).
+
+### 15/12/2026: jogar online sem regravar o FPGA (NetLink por software) e o contador dentro do buffer
+
+- **Decisão dele**: nada de gravar o bitstream, nada de "player 2 pelo navegador + tela compartilhada". Sobrou o
+  que a comunidade já joga online hoje: homebrew com servidor próprio (Coup, Disasteroids, Flicky's Flock, Utenyaa…),
+  que no console real exige cartucho NetLink + modem USB + DreamPi/PC com o túnel `eaudunord/Netlink`. Com o SAROO
+  no slot o modem não cabe; o Link faz o papel dos três.
+- **Como**: o driver de modem desses jogos é consulta pura (sem IRQ) e todo acesso passa por duas funções de
+  registrador. `firmware/src/softuart.h` é um 16550 em RAM: bloco na SDRAM em `0x22F60000` (MCU `0x61F60000`), dois
+  anéis de 256 bytes com índices de 1 byte, cada byte com um dono só (metade do Link em 0x000–0x107, do Saturn em
+  0x108–0x213). O jogo é compilado com as duas funções apontadas pra lá (`homebrew/coup.sh`: busca o fonte, troca
+  três corpos de função, compila no Docker; o fonte do Coup não tem licença e não entra no repositório). O Link
+  visita o bloco com `dump`/`load` (um `dump` de 276 bytes por visita, um `load` quando há bytes) e dali pra cima
+  é o mesmo `modem.h`/`netlink.h` do NetLink do FPGA.
+- **Agenda e servidor** (protocolo do túnel, reimplementado; nada copiado): o jogo disca um código (`199401` = Coup);
+  o Link lê `tunnel/netlink_config.ini` do GitHub na hora da discagem (`[server:199401]` → host, porta,
+  `shared_secret`), abre TCP, manda `AUTH` + 1 byte de tamanho + o segredo, espera 1 byte `0x01` e só então diz
+  `CONNECT`. Os primeiros bytes do servidor esperam 500 ms: o jogo joga fora o que recebeu logo depois do `CONNECT`.
+- **[O] No hardware, 15/12 05:45**: com a placa (FPGA original) no Saturn ligado, fazendo o papel do jogo pela bridge
+  (escrevendo o anel TX e lendo o RX na SDRAM): `AT`→`OK`, `ATE0`, `ATX3`, `ATDT199401` → log `netlink: 199401 is
+  saturncoup.duckdns.org:4821` → `CONNECT 28800`, DCD sobe; DTR baixo → `NO CARRIER`. Falta o jogo de verdade
+  rodando no console (depende de ele ligar/desligar e abrir o Coup).
+- `tools/softuart_test.cpp`: o mesmo caminho num computador (27 checagens; servidor de mentira com AUTH, eco de
+  1500 bytes com o jogo sem ler, bloco apagado no meio, servidor que recusa).
+- **Bug achado no caminho — módulo de 14/12 23:49 corrompia arquivo**: os "breadcrumbs" de diagnóstico moram em
+  endereço fixo `0x3800B000..0F` (o `hook.S`, que está no patch do `mcuapp.bin`, escreve [0] e [1]; `link.c` conta
+  interrupções em [3]). O módulo cresceu com mkdir/mv e o `buf[4096]` de arquivo passou a cobrir esse endereço:
+  **bytes 3916–3917 de cada pedaço de 4096 mudavam** enquanto o pedaço esperava no buffer (escrita *e* leitura:
+  `fput`, `fwrite`, `fget`, `fread`). Sintoma: `PUT /card/...` de 1,5 MB → "the upload did not arrive whole";
+  pela bridge, `crc` do monitor diferente do enviado com `err 0`. Arquivos até 3904 bytes passam ilesos (foi como o
+  módulo novo foi instalado: `fput` do primeiro pedaço + `fwrite` em pedaços de 3904, conferido com `fread` igual).
+  Correção em `fw-link/link.ld`: a pilha da thread antes do buraco, `.bss` começa em `0x3800B010`; módulo que
+  crescer até lá deixa de linkar em vez de pisar. Nada no cartão foi estragado (só `saroocfg.txt`, pequeno, foi
+  escrito nesse intervalo; Drive desligado); a cópia dos saves que o Link guarda pode ter saído com bytes trocados
+  e é refeita a cada volta ao menu.
+- Com a música do menu tocando, o cartão está sempre ocupado: gravação longa pela bridge leva `err 99`/`usb:
+  transfer timeout` de vez em quando; `fwrite` no mesmo offset pode repetir.
