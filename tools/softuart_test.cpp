@@ -95,12 +95,12 @@ int main() {
     fcntl(door, F_SETFL, O_NONBLOCK);
     snprintf(book, sizeof book,
              "; Each [server:1994XX] section maps a dial code\n[server:199401]\nname = Coup\nhost = 127.0.0.1\r\nport = %u\n"
-             "shared_secret = Sat#urn 2025!Key  \nauth_magic = AUTH\n\n[server:199407]\nname = Ghost\nhost = ghost.example\nport = 4827\nhandler = transparent\n",
+             "shared_secret = Made-up secret!!  \nauth_magic = AUTH\n\n[server:199407]\nname = Ghost\nhost = ghost.example\nport = 4827\nhandler = transparent\n",
              ntohs(at.sin_port));
     char host[64], secret[64];
     uint16_t port;
     CHECK(netlink_book_find(book, "199407", host, sizeof host, port, secret, sizeof secret) && !strcmp(host, "ghost.example") && port == 4827 && !secret[0]);
-    CHECK(netlink_book_find(book, "199401", host, sizeof host, port, secret, sizeof secret) && !strcmp(host, "127.0.0.1") && !strcmp(secret, "Sat#urn 2025!Key"));
+    CHECK(netlink_book_find(book, "199401", host, sizeof host, port, secret, sizeof secret) && !strcmp(host, "127.0.0.1") && !strcmp(secret, "Made-up secret!!"));
     CHECK(!netlink_book_find(book, "1994", host, sizeof host, port, secret, sizeof secret) && !netlink_book_find(book, "", host, sizeof host, port, secret, sizeof secret));
 
     phone.visit = [](uint8_t lines, const uint8_t *out, size_t n, size_t &taken, uint8_t &mcr, uint8_t *in, size_t &in_n, void *) {
@@ -155,7 +155,7 @@ int main() {
     // The game's server.
     put("ATDT199401\r");
     CHECK(expect("CONNECT"));
-    CHECK(heard == std::string("AUTH\x10Sat#urn 2025!Key"));
+    CHECK(heard == std::string("AUTH\x10Made-up secret!!"));
     CHECK(soft_reg_read(block, 6) == 0xB8 && soft_reg_read(block, 6) == 0xB0);  // DCD, new once
     for (uint32_t start = now(); now() - start < 100;) pump();  // the game draws a frame or two
     soft_reg_write(block, 2, 0x03);                             // and drops the rest of the CONNECT line
