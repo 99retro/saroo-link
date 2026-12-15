@@ -34,6 +34,7 @@
 #include <mbedtls/platform.h>
 #include "popup.h"
 #include "saturn.h"
+#include "p2_page.h"
 #include "menu_link.h"
 #include "ra.h"
 #include "saves.h"
@@ -485,9 +486,17 @@ static void page_popup() {  // the box over the game, to try it without waiting 
 
 static void page_saturn() {  // POST action=reset | launch&name=Daytona | press&buttons=0x0400 | button&name=<url>
     if (!saturn_do(web.arg("action"), web.arg("action") == "press" ? web.arg("buttons") : web.arg("name"))) {
-        web.send(400, "text/plain", "action: reset, launch (name), press (buttons) or button (name: URL that presses RESET)");
+        web.send(400, "text/plain", "action: reset, launch (name), press (buttons), button (name: URL that presses RESET), learn (name: idle, held, idle2) or p2 (name: at [push], or off)");
         return;
     }
+    done();
+}
+
+// A second player from elsewhere: their page, and their buttons (b: hex, pressed = 1). The game's word must have
+// been set first (POST /saturn action=p2&name=<at> [push]).
+static void page_p2() { web.send(200, "text/html", P2_PAGE); }
+static void api_p2() {
+    if (!saturn_p2_buttons(strtoul(web.arg("b").c_str(), nullptr, 16) & 0xFFFF)) return (void)web.send(503, "text/plain", "the SAROO is busy");
     done();
 }
 
@@ -589,6 +598,8 @@ void setup() {
     web.on("/saves", HTTP_POST, page_saves);
     web.on("/popup", HTTP_POST, page_popup);
     web.on("/saturn", HTTP_POST, page_saturn);
+    web.on("/p2", HTTP_GET, page_p2);
+    web.on("/api/p2", HTTP_POST, api_p2);
     web.serveStatic("/saves/", LittleFS, "/saves/");
     saves_begin(web);  // /api/saves, /api/drive (saves.cpp, drive.cpp)
     files_begin(web);

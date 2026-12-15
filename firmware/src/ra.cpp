@@ -51,6 +51,7 @@ static struct {
 } ranges[MAX_BLOCKS];
 static uint32_t wanted, range_count, snapshot_bytes, frames, aborted_frames;
 static bool list_changed, list_dirty, full, in_frame, game_loaded;
+static SemaphoreHandle_t agent_lock;  // the agent's list is one: ra_ram borrows it between two of our snapshots
 static jmp_buf frame_abort;
 
 static void set_status(const String &text) {
@@ -253,8 +254,11 @@ static bool mirror() {
         list_dirty = true;
     }
     if (!range_count) return true;
-    if (!agent_read(list_dirty ? list : nullptr, (range_count + 1) * 8, snapshot, snapshot_bytes, 200)) return false;
-    list_dirty = false;
+    xSemaphoreTake(agent_lock, portMAX_DELAY);
+    bool got = agent_read(list_dirty ? list : nullptr, (range_count + 1) * 8, snapshot, snapshot_bytes, 200);
+    if (got) list_dirty = false;
+    xSemaphoreGive(agent_lock);
+    if (!got) return false;
     // RetroAchievements addresses Saturn memory the way emulators keep it: 16-bit words in the host's order.
     // The console is big-endian, which puts the byte for address A at A ^ 1. Read in the sources: Beetle Saturn
     // hands out its uint16_t WorkRAM as it is, Yabause/Kronos read bytes as mem[addr ^ 1], and BizHawk, whose
@@ -450,5 +454,18 @@ void ra_begin() {
     rc = rc_client_create(read_memory, server_call);
     rc_client_set_hardcore_enabled(rc, 0);  // softcore only, see the note at the top
     rc_client_set_event_handler(rc, on_event);
+    agent_lock = xSemaphoreCreateMutex();
     xTaskCreate(ra_task, "ra", 32768, nullptr, 1, nullptr);
+}
+
+bool ra_ram(uint32_t at, uint8_t *dst, uint32_t n) {
+    uint8_t one[16] = {};
+    put32(one, at);
+    put32(one + 4, n);
+    if (!agent_lock || n > 4096) return false;
+    xSemaphoreTake(agent_lock, portMAX_DELAY);
+    bool ok = agent_read(one, sizeof one, dst, n, 300);
+    list_dirty = true;  // RetroAchievements writes its own list back before its next snapshot
+    xSemaphoreGive(agent_lock);
+    return ok;
 }

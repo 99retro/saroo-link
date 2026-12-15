@@ -22,6 +22,11 @@
 !   getter (0x06039808) through a literal (0x06005224); plong points that literal here. gpad calls the getter
 !   (its address in gpad_real), then clears in the reading it returns (active low) the bits set in `buttons`:
 !   the same bits as the menu's (both are the SMPC's own: START 0x0800, A 0x0400, DOWN 0x2000...).
+!
+! pad2 (+0x140): run through the agent's hook like poke, every call while it is the hook: a second player from
+!   the network. Writes the halfword p2_val (active low, the SMPC's bits) at p2_at, the game's own word for its
+!   player 2, found by the Link (firmware/src/pad2.cpp). With p2_push_at set it also writes there the buttons
+!   just pressed since the last call (push, active low too: what SGL keeps beside the reading).
 	.equ SF,     0x20100063
 	.equ COMREG, 0x2010001f
 	.equ SYSRES, 0x0d
@@ -32,6 +37,7 @@
 
 	.section .text
 	.global reset, vpad, poke, plong, gpad, gpad_real, plong_at, plong_val, buttons, calls, poke_at, poke_value, poke_left, peek_at, peek_val
+	.global pad2, p2_at, p2_val, p2_push_at, p2_old
 reset:				! r0-r3 only (the agent's hook contract); never returns
 	mov	#0, r0		! both ways in are taken back first, or the Saturn would come back to another reset
 	mov.l	.hook_on, r1
@@ -156,3 +162,28 @@ peek_val:	.long 0
 gpad_real:	.long 0
 plong_at:	.long 0
 plong_val:	.long 0
+p2_at:		.long 0
+p2_val:		.long 0
+p2_push_at:	.long 0
+p2_old:		.long 0xffff
+
+	.org 0x140
+pad2:				! r0-r3 only
+	mov.l	.p2, r1
+	mov.l	@r1, r2
+	tst	r2, r2
+	bt	9f
+	mov.l	@(4, r1), r0
+	mov.w	r0, @r2
+	mov.l	@(8, r1), r2
+	tst	r2, r2
+	bt	9f
+	mov.l	@(12, r1), r3	! the last value: push = now down and up before = ~(~now & old) = now | ~old
+	mov.l	r0, @(12, r1)
+	not	r3, r3
+	or	r3, r0
+	mov.w	r0, @r2
+9:	rts
+	nop
+	.balign 4
+.p2:		.long p2_at + THROUGH

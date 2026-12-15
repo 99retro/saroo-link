@@ -10,6 +10,7 @@
 #include "cart.h"
 #include "control_blob.h"
 #include "menu_link.h"
+#include "ra.h"
 #include <HTTPClient.h>
 #include <Preferences.h>
 
@@ -19,6 +20,8 @@ static const uint32_t PAD_LITERAL = 0x6100301C, PAD_READ = 0x020010E2;
 static const uint32_t PLONG = CONTROL_SS + 0xB0, GPAD = CONTROL_SS + 0xC8, GPAD_REAL = CONTROL_MCU + 0x11C, PLONG_AT = CONTROL_MCU + 0x120;
 // Daytona USA reads its pad through SGL's getter, called by way of this literal; control's gpad stands in for it.
 static const uint32_t GAME_PAD_LITERAL = 0x06005224, GAME_PAD_GETTER = 0x06039808;
+// pad2: a second player from the network, written by control's pad2 at the game's own word (see learn()).
+static const uint32_t PAD2 = CONTROL_SS + 0x140, P2_AT = CONTROL_MCU + 0x128, P2_VAL = CONTROL_MCU + 0x12C, P2_PUSH_AT = CONTROL_MCU + 0x130;
 static const uint32_t AGENT_RUNNING = 0x61F00438, AGENT_ENDS = 0x61F0044C, AGENT_CALLS = 0x61F0042C, AGENT_LAUNCHES = 0x61F00414, AGENT_HOOK_ON = 0x61F00430, AGENT_HOOK = 0x61F00434;
 static const uint32_t IMGINFO = 0x61080000, IMGINFO_BYTES = 0x8000;
 // ssfirm v0.9's menus in the SDRAM (MENU_DESC: num +0, current +4, handle +0x4CC). The SH-2's cache writes
@@ -63,6 +66,9 @@ static bool place() {
     uint8_t have[sizeof control_blob];
     if (!cart_take(3000)) return false;
     bool ok = cart_read(CONTROL_MCU, have, sizeof have) && (!memcmp(have, control_blob, sizeof have) || cart_write(CONTROL_MCU, control_blob, sizeof control_blob));
+    uint8_t have2[sizeof control_blob2];
+    ok = ok && cart_read(CONTROL_MCU + 0x140, have2, sizeof have2) &&
+         (!memcmp(have2, control_blob2, sizeof have2) || cart_write(CONTROL_MCU + 0x140, control_blob2, sizeof control_blob2));
     cart_give();
     uint32_t literal;
     if (ok && menu_link_there()) return true;  // the SAROO Link's menu reads control's buttons by itself
@@ -314,6 +320,53 @@ static void watch() {
     if (!button()) logf("saturn: no RESET button set (action=button), only someone at the console can help"), presses = 3;
 }
 
+// Where a game keeps its controller, found by watching its work RAM-H: a snapshot with nothing pressed ("idle"),
+// one with A held ("held") and one released again ("idle2"). A word that flips only A's bit (0x0400, either way
+// round) between them and comes back is one; so is a byte that flips 0x04 (the SMPC's first byte). Held on player
+// 2's pad, these are player 2's. ponytail: work RAM-H only, 4 KiB a game interrupt (~8 s a snapshot).
+static const uint32_t WRAM_H = 0x06000000, WRAM_N = 0x100000;
+static uint8_t *learnt[3];
+
+static bool learn(const char *step) {
+    int i = !strcmp(step, "idle") ? 0 : !strcmp(step, "held") ? 1 : !strcmp(step, "idle2") ? 2 : -1;
+    if (i < 0) return logf("saturn: learn wants idle, held or idle2"), false;
+    if (!learnt[i] && !(learnt[i] = (uint8_t *)ps_malloc(WRAM_N))) return logf("saturn: learn: no memory"), false;
+    uint32_t t = millis();
+    for (uint32_t at = 0; at < WRAM_N; at += 4096)
+        if (!ra_ram(WRAM_H + at, learnt[i] + at, 4096)) return logf("saturn: learn: the game did not answer at %08lx", (unsigned long)(WRAM_H + at)), false;
+    logf("saturn: learn: %s taken in %lu s", step, (unsigned long)((millis() - t) / 1000));
+    if (i != 2 || !learnt[0] || !learnt[1]) return true;
+    const uint8_t *a = learnt[0], *h = learnt[1], *b = learnt[2];
+    int n = 0;
+    for (uint32_t at = 0; at < WRAM_N && n < 24; at++) {
+        if (a[at] != b[at]) continue;  // the place came back when A was let go
+        bool word = !(at & 1) && a[at + 1] == b[at + 1] && a[at + 1] == h[at + 1] && (a[at] ^ h[at]) == 0x04;
+        if (word) logf("saturn: learn: word %08lx %04x -> %04x", (unsigned long)(WRAM_H + at), a[at] << 8 | a[at + 1], h[at] << 8 | h[at + 1]), n++;
+        else if ((a[at] ^ h[at]) == 0x04) logf("saturn: learn: byte %08lx %02x -> %02x", (unsigned long)(WRAM_H + at), a[at], h[at]), n++;
+    }
+    logf("saturn: learn: %d place%s for the pad%s", n, n == 1 ? "" : "s", n == 24 ? " (the first 24)" : "");
+    return true;
+}
+
+// Player 2 from the network at the game's word `at` (and its push word, or 0): "at push", or "off".
+static bool p2(const char *arg) {
+    unsigned long at = 0, push = 0;
+    bool off = !strcmp(arg, "off");
+    if (!off && (sscanf(arg, "%lx %lx", &at, &push) < 1 || at & 1 || push & 1 || at < WRAM_H || at >= WRAM_H + WRAM_N))
+        return logf("saturn: p2 wants \"at [push]\", even addresses in work RAM-H, or off"), false;
+    if (off) {
+        bool ok = wr32(AGENT_HOOK_ON, 0) && wr32(P2_AT, 0);
+        logf("saturn: player 2 from the network off");
+        return ok;
+    }
+    if (!place() || !moving(AGENT_CALLS)) return logf("saturn: p2: no game running"), false;
+    bool ok = wr32(P2_VAL, 0xFFFF) && wr32(P2_PUSH_AT, push) && wr32(P2_AT, at) && wr32(AGENT_HOOK, PAD2) && wr32(AGENT_HOOK_ON, 1);
+    logf("saturn: player 2 from the network at %08lx%s (the pop-ups are off meanwhile)", at, ok ? "" : ": could not set it");
+    return ok;
+}
+
+bool saturn_p2_buttons(uint16_t pressed) { return wr32(P2_VAL, ~pressed & 0xFFFF); }
+
 static void saturn_task(void *) {
     for (Job job;;) {
         if (!xQueueReceive(jobs, &job, pdMS_TO_TICKS(5000))) {
@@ -335,6 +388,10 @@ static void saturn_task(void *) {
             if (launch(job.arg)) last_game = job.arg;
         } else if (!strcmp(job.action, "poke")) {
             poke(job.arg);
+        } else if (!strcmp(job.action, "learn")) {
+            learn(job.arg);
+        } else if (!strcmp(job.action, "p2")) {
+            p2(job.arg);
         } else if (!strcmp(job.action, "press")) {
             place() && (!moving(AGENT_CALLS) || game_pad()) && press(strtoul(job.arg, nullptr, 0) & 0xFFFF);
         }
@@ -347,7 +404,7 @@ void saturn_begin() {
 }
 
 bool saturn_do(const String &action, const String &arg) {
-    if (action != "reset" && action != "launch" && action != "press" && action != "button" && action != "poke") return false;
+    if (action != "reset" && action != "launch" && action != "press" && action != "button" && action != "poke" && action != "learn" && action != "p2") return false;
     Job job = {};
     strlcpy(job.action, action.c_str(), sizeof job.action);
     strlcpy(job.arg, arg.c_str(), sizeof job.arg);

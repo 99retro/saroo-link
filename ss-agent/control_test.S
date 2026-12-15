@@ -150,6 +150,20 @@ _start:
 6:	callf	gpad
 	expect	16, reading2, 0xffff0000
 	expect	16, reading2 + 8, 0xffff0000
+	put	p2_at, 0		! pad2: nothing to do while no word is set
+	put	target, 0x12345678
+	callf	pad2
+	expect	19, target, 0x12345678
+	put	p2_at, target		! A held: the word, and push down the first call only
+	put	p2_push_at, target + 2
+	put	p2_val, 0x0000fbff
+	callf	pad2
+	expect	20, target, 0xfbfffbff
+	callf	pad2
+	expect	21, target, 0xfbffffff
+	put	p2_val, 0x0000ffff	! released: both up
+	callf	pad2
+	expect	22, target, 0xffffffff
 	mov	#0, r4			! pass (reset never returns: not run here)
 	mov	#1, r3
 	trapa	#0x11
