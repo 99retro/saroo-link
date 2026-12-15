@@ -444,7 +444,9 @@ static void poll() {
     }
     there = true;
     uint32_t frames = be32(head + OFF(frames));
-    still = frames != last_frames ? 0 : still + 1;
+    static bool looked;  // the first look has nothing to compare with: the count of a menu long gone (a game runs) passed for a move
+    still = looked && frames != last_frames ? 0 : still + 1;
+    looked = true;
     last_frames = frames;
     bool was = alive;
     alive = still < 3;  // the menu counts frames: still for 3 looks, it is in a game

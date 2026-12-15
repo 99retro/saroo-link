@@ -35,6 +35,11 @@ text, n = re.subn(r"(#define SATURN_UART16550_H\n)", r'\1#include "softuart.h"\n
 assert n == 1
 open(path, "w").write(text)
 PY
+# Its "stop the music" is a Seek to nowhere, which the SAROO takes as the drive's standby: the file read next (the
+# dialing screen's picture) never arrived, and going online froze there. A Seek to "no change" is a pause.
+# (CDC_PTYPE_NOCHG, 3 in SEGA_CDC.H; the game's own header stops at 2.)
+sed -i.bak 's/CDC_POS_PTYPE(&pos) = CDC_PTYPE_DFL;/CDC_POS_PTYPE(\&pos) = 3;/' $SRC/examples/coup/coup_audio.c
+grep -q 'CDC_POS_PTYPE(&pos) = 3;' $SRC/examples/coup/coup_audio.c && rm $SRC/examples/coup/coup_audio.c.bak
 make -C $SRC coup-saturn
 # The SAROO reads raw tracks only: the music's WAV without its header, to a whole number of sectors.
 OUT=build/Coup

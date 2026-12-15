@@ -22,7 +22,17 @@ static int checks;
 
 static uint8_t block[SOFT_END];  // the SDRAM both sides see
 static NetLink phone;
-static SoftUart uart = {[](uint32_t at, uint8_t *dst, uint32_t n) { return memcpy(dst, block + at, n), true; },
+// The SAROO's FPGA, as softuart.h tells it: what the Saturn writes, read wrong by the Link now and then (never twice
+// running: a look gone wrong is put right by the next fetch). Harsher than the real thing, which is one word.
+static bool glitches;
+static SoftUart uart = {[](uint32_t at, uint8_t *dst, uint32_t n) {
+                            static unsigned looks;
+                            memcpy(dst, block + at, n);
+                            if (glitches && ++looks % 3 == 0)
+                                for (uint32_t i = SOFT_TX_HEAD; i < at + n; i++)
+                                    if (i >= at && rand() % 8 == 0) dst[i - at] ^= 1 + rand() % 255;
+                            return true;
+                        },
                         [](uint32_t at, const uint8_t *src, uint32_t n) { return memcpy(block + at, src, n), true; }};
 static char book[256];
 
@@ -124,6 +134,7 @@ int main() {
     CHECK(soft_reg_read(block, 6) == 0x30);  // CTS DSR, nothing new (the block came with them)
     pump();
     CHECK(phone.modem.dtr && phone.modem.line_n == 0);
+    glitches = true;  // from here on: not a byte more or less, and DTR never seen down (the call would be hung up)
 
     // The modem's words.
     put("AT\r");

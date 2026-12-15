@@ -47,7 +47,7 @@
 	.endif
 
 	.section .text
-	.global launch, agent, agent_chain, setuint, tramp40, tramp41, ctl, pend, list, snap
+	.global launch, agent, agent_chain, setuint, tramp40, tramp41, ctl, pend, list, snap, deferred
 launch:				! r4 = product id string, passed through
 	mov.l	.ctl, r3
 	mov.l	.patch_game, r1
@@ -207,7 +207,11 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	bt	8f			! all places taken
 	bra	0f
 	nop
-7:	mov	r4, r6
+7:	mov.l	@r2, r0			! unless this interrupt came in before deferred's first instruction (it was waiting
+	mov.l	.deferred, r7		! for the last one's rte): that deferral is still on its way, and its place holds
+	cmp/eq	r0, r7			! the PC to go back to. Taken over, the place got deferred's own address: deferred
+	bt	8f			! came back to itself, found no place and stopped (15/12/2026: Coup froze so)
+	mov	r4, r6
 0:	mov	r2, r0
 	add	#8, r0
 	mov.l	r0, @r6			! the stack deferred will start on: how it finds its own PC

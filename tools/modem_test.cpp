@@ -43,6 +43,7 @@ int main() {
     CHECK(game(m, "ATS7?\r", 0) == "\r\n030\r\n\r\nOK\r\n");
     CHECK(game(m, "ATI0\r", 0) == "\r\n28800\r\n\r\nOK\r\n");
     CHECK(game(m, "hello\r", 0) == "" && game(m, "\r", 0) == "");
+    CHECK(game(m, "\1\4\2\1\4a AT\r", 0) == "\r\nOK\r\n" && game(m, "xATI0\r", 0) == "\r\n28800\r\n\r\nOK\r\n");  // what is before the AT
     CHECK(game(m, "ATX\b\bT\r", 0) == "\r\nOK\r\n");   // backspace edits the line
     CHECK(game(m, "ATO\r", 0) == "\r\nERROR\r\n");     // no call to go back to
     CHECK(game(m, "ATA\r", 0) == "\r\nERROR\r\n");     // nobody is calling

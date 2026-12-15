@@ -238,6 +238,7 @@ static bool launch(const String &name) {
     uint32_t launches = 0, page = 0, row = 0;
     rd32(AGENT_LAUNCHES, launches);
     if (menu_link_there()) {  // the SAROO Link's menu: back to it if a game runs, then the game by its place
+        cart_files_pause(30000);  // the menu back from a game is when the saves are copied: not under the next one's start
         if (!menu_link_alive() && !reset()) return false;
         for (uint32_t t = millis(); !menu_link_alive() && millis() - t < 15000;) delay(250);
         if (!menu_link_alive() || !menu_link_launch(index)) return logf("saturn: the menu did not take the game"), false;

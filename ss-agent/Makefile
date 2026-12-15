@@ -12,7 +12,7 @@ build/agent.bin: agent.S agent.ld | image
 	@wc -c build/agent.bin
 
 test: build/agent.bin agent.S test.S test.ld
-	$(RUN) sh -c 'cd build && sh-elf-as --big --isa=sh2 --defsym THROUGH=0 --defsym FAKE_SR=1 -o agent_t.o ../agent.S && sh-elf-as --big --isa=sh2 -o test.o ../test.S && sh-elf-ld -EB -z max-page-size=4096 --no-warn-rwx-segments -T ../test.ld -o test.elf test.o && qemu-sh4eb test.elf; r=$$?; [ $$r = 0 ] && echo "agent self-test: pass" || { echo "agent self-test: FAILED at check $$r"; exit 1; }'
+	$(RUN) sh -c 'cd build && sh-elf-as --big --isa=sh2 --defsym THROUGH=0 --defsym FAKE_SR=1 -o agent_t.o ../agent.S && sh-elf-as --big --isa=sh2 -o test.o ../test.S && sh-elf-ld -EB -z max-page-size=4096 --no-warn-rwx-segments -T ../test.ld -o test.elf test.o && timeout 20 qemu-sh4eb test.elf; r=$$?; [ $$r = 0 ] && echo "agent self-test: pass" || { echo "agent self-test: FAILED at check $$r"; exit 1; }'
 
 # The pop-up painter (popup.S): its own blob, written by the Link beside the agent.
 build/popup.bin: popup.S agent.ld | image

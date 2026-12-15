@@ -294,6 +294,24 @@ _start:
 	expect	64, ctl+DONE, 10
 	expect	65, pend, 0
 	expect	66, pend+12, 0
+	put	ctl+REQ, 11		! a deferral on its way, and the next interrupt in before deferred's first
+	put	pend+4, 1f		! instruction (it was waiting for the last one's rte): the place keeps the PC to go
+	put	pend+8, 1001		! back to. Taken over as an old one, it held deferred's own address: deferred came
+	li	pend, r1		! back to itself, found no place and stopped there (15/12/2026: Coup froze so)
+	mov.l	r15, @r1
+	mov.l	9f, r0
+	mov	#0, r1
+	mov.l	r1, @-r15	! SR
+	mov.l	r0, @-r15	! PC: deferred
+	add	#-28, r15
+	mov.l	7f, r0
+	jmp	@r0
+	nop
+	.balign 4
+9:	.long	deferred
+7:	.long	0x020065b8
+1:	expect	68, ctl+DONE, 11
+	expect	69, pend, 0
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11

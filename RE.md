@@ -833,3 +833,45 @@ Ordem segura: Saturn ligado primeiro, cabo USB depois; tirar o cabo antes de des
   e é refeita a cada volta ao menu.
 - Com a música do menu tocando, o cartão está sempre ocupado: gravação longa pela bridge leva `err 99`/`usb:
   transfer timeout` de vez em quando; `fwrite` no mesmo offset pode repetir.
+
+### 15/12/2026, manhã: Coup online no console de verdade, e os quatro defeitos no caminho
+
+- **[O] 07:40–07:55, placa com FPGA original no Saturn ligado**: Coup iniciado, nome digitado, Z no lobby →
+  `AT`, `ATZ`, `ATE0`, `ATX3`, `ATV1`, `ATDT199401` pelo driver do próprio jogo → log `netlink: 199401 is
+  saturncoup.duckdns.org:4821` → `connect_stage 3`, "Connected! Waiting for players...", lobby com os nomes que o
+  servidor mandou (DANTE, RANDAL, JAY) e o nosso. Bytes nos dois sentidos em dia (índices dos anéis iguais), 40 s
+  com o keepalive do jogo (3 bytes a cada 10 s). Depois de 5 min parado o servidor expulsa ("Kicked for inactivity
+  (5 min idle)", mensagem dele). Botões por `action=p2` (o gancho do controle); ninguém jogou uma partida ainda.
+- **1. Seek pra lugar nenhum = standby no SAROO.** O Coup para a música com `CDC_CdSeek` posição `PTYPE_DFL`; o
+  firmware original do SAROO faz disso `STAT_STANDBY, fad = 0xffffffff` e a leitura de arquivo seguinte (a imagem
+  da tela "Connecting") nunca entrega setor: o jogo fica em `saturn_cd_load` mandando só comando 0x00 e 0x51.
+  Era o "travou ao entrar online". `homebrew/coup.sh` troca o seek por `PTYPE_NOCHG` (3), que é pausa.
+  Suspeito do congelamento sem explicação do Daytona (13/12) também, não conferido.
+- **2. Agente: interrupção antes da primeira instrução do `deferred`.** Com o gancho ligado (adiamento a cada
+  interrupção) uma interrupção que entra logo depois do `rte` que caiu no `deferred` achava "mesma pilha" (regra de
+  14/12) e gravava o endereço do próprio `deferred` como PC de volta: `deferred` voltava pra si, não achava lugar e
+  parava no `bra 0b`. Visto no console: `pend[0]` PC = 0x02f00176, jogo parado depois do `ATE0`. `agent.S` rótulo
+  7 não toma o lugar quando o PC interrompido é o `deferred`; `test.S` 68/69 (o agente velho não passa: fica preso).
+- **3. O Link mexia no cartão com um jogo carregando.** `playing` vinha só do contador do agente, que só anda
+  depois do primeiro arquivo do jogo. Logo depois de um jogo (ou do Link reiniciar) o Link copia os saves e lista
+  os jogos; um jogo iniciado nessa janela morreu na chegada duas vezes (CALLS parado em 98, `GAME40` nunca posto,
+  último comando de CD o `0401` da BIOS, FAD = fim do `0.BIN`): era o "o jogo tá travado" dele. Agora, com o
+  nosso menu, o cartão só é nosso com os quadros do menu andando (`cart_files_ok`), a primeira olhada no menu não
+  vale como "andou", e quem inicia jogo pela página avisa antes (`cart_files_pause`). **Como** a carga quebra não
+  foi estabelecido; o mesmo cenário (volta ao menu + jogo 2 s depois; Link reiniciando com jogo rodando) passou
+  depois da mudança, uma vez cada. Sobra até ~1 s de sobreposição num jogo iniciado pelo controle.
+- **4. Modem: lixo antes do `AT`.** Expulso pelo servidor, o Coup continua mandando keepalive (sem fim de linha)
+  pro modem em modo comando; o `AT` da discagem seguinte vinha atrás disso e não era comando: sem `OK`, preso em
+  "Connecting...". `modem.h`: a linha começa no `AT` (como num modem Hayes). Refeito no console com 9 bytes de
+  lixo postos no anel antes: conectou.
+- **Cache do FPGA (lido no Verilog, nunca medido)**: `cacheblk.v` tem uma linha de 8 bytes por lado, remendada
+  quando o outro lado escreve nela; um remendo no mesmo clock em que chega uma palavra da SDRAM ganha dela e a
+  palavra conta como lida (fica o que a linha anterior tinha ali). Visto de um lado: um byte que o outro escreve,
+  lido errado uma vez. `softuart.h` só acredita em byte do outro lado com duas leituras iguais (no Saturn
+  `soft_get`, com outra linha buscada no meio; no Link, duas visitas quando algo mudou, e DTR nunca baixa por uma
+  olhada só). O teste injeta isso; sem a segunda olhada a chamada cai.
+- A placa reinicia com `assert` em `hcd_dwc.c:_buffer_parse` (pilha USB host do ESP-IDF) quando se pede um
+  snapshot a um Saturn travado: visto uma vez, não tratado.
+- Pendente: música inteira do Coup no cartão (hoje 60 s; 70 MB pela bridge ≈ 40 min com o console no menu); o
+  módulo `fw-link` ainda embute o agente velho (só vale com o ssfirm original); o menu avisar o Link antes do
+  `LOADDISC` fecharia a janela do item 3.

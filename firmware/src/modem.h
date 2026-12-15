@@ -141,6 +141,15 @@ static void modem_from_saturn(Modem &m, const uint8_t *data, size_t n, uint32_t 
         if (c == m.sreg[5]) {
             if (m.line_n) m.line_n--;
         } else if (c != m.sreg[3]) {
+            // A line starts at its "AT": what comes before is none of it. A game whose server hung up went on sending
+            // it packets (Coup's keepalive, no end of line in them), and the "AT" of its next call, behind those, was
+            // no command: no OK, no call (console, 15/12/2026).
+            bool a = toupper(c) == 'A';
+            if (m.line_n == 0 && !a) continue;
+            if (m.line_n == 1 && toupper(c) != 'T') {
+                m.line_n = a;
+                continue;
+            }
             if (m.line_n < sizeof m.line - 1) m.line[m.line_n++] = c;
         } else {
             m.line[m.line_n] = 0;

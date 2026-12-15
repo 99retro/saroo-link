@@ -16,6 +16,7 @@ void cart_give();
 // the menu's own reading (see main.cpp); not with a game running. Anything that touches a file (cart_fread,
 // cart_file, cart_store, cart_patch, the monitor's ls and frm) asks first and says so when it may not.
 bool cart_files_ok();
+void cart_files_pause(uint32_t ms);  // a game is about to be started: no file call of ours for this long
 // What the web page does, for the SAROO Link's menu on the TV (menu_link.cpp): a restart (a new network saved),
 // the card's saves copied to the Link (the answer is what the page shows: "1234 bytes copied", ...).
 void link_restart(const char *why);

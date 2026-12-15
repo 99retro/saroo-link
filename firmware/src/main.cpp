@@ -308,10 +308,21 @@ static void usb_client_task(void *) {
 // night, cause not established). Nothing here is worth a frozen game: saves are copied when the menu is back.
 // Running = the agent's count of calls moves (a game's interrupts call it some 400 times a second; the menu never
 // does, even after a game: ss-agent CALLS).
-static volatile int8_t playing = -1;  // -1 not known yet, 0 menu, 1 game
+// A game being loaded calls nothing yet (the agent goes in after its first file), and that is when our calls did
+// the harm: twice a Coup started while the saves were copied and the games listed (right after a game, right
+// after the Link started again) was dead on arrival, its interrupts never set (15/12/2026; how the load breaks,
+// not established). So with our own menu on the TV the card is ours only while its frames are seen to move, and
+// who starts a game says so first (cart_files_pause).
+// ponytail: the menu's frames are looked at every quarter second: a call of ours can still fall in the first
+// second of a game started with the controller. If one more freezes so, the menu asks first (a word in the mailbox).
+static volatile int8_t playing = -1;  // -1 not known yet (or our menu's frames are still), 0 menu, 1 game
+static volatile uint32_t files_back_at;
 bool cart_gated;
 
-bool cart_files_ok() { return cart_ready && cart_gated && playing == 0; }
+void cart_files_pause(uint32_t ms) { files_back_at = millis() + ms; }
+bool cart_files_ok() {
+    return cart_ready && cart_gated && playing == 0 && (int32_t)(millis() - files_back_at) >= 0 && (!menu_link_there() || menu_link_alive());
+}
 
 static void attach_task(void *) {
     uint8_t addr;
@@ -331,8 +342,8 @@ static void attach_task(void *) {
         calls = be32(raw);
         if (!seen++) continue;  // the first reading is only something to compare with
         int8_t before = playing;
-        playing = moved;
-        if (!moved && before != 0 && cart_gated) {  // the menu: when we arrive and after every game
+        playing = moved ? 1 : menu_link_there() && !menu_link_alive() ? -1 : 0;
+        if (playing == 0 && before != 0 && cart_gated) {  // the menu: when we arrive and after every game
             copy_saves();
             games_scan();
         }
