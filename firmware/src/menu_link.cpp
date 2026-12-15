@@ -109,6 +109,22 @@ static void put_state(bool force) {
     }
 }
 
+// How many saves the Link's copy of the card's save file holds: what a copy in the Drive holds.
+static uint32_t saves_count() {
+    static String of = "-";
+    static uint32_t n;
+    String md5 = saves_md5();
+    uint8_t *data;
+    size_t size;
+    if (md5 == of || !saves_copy(data, size)) return n;
+    static SsSave got[64];
+    n = 0;
+    for (int g = 1, games = ss_games(data, size); g <= games; g++) n += min(ss_list(data + g * SS_AREA, got, 64), 64);
+    free(data);
+    of = md5;
+    return n;
+}
+
 // Google Drive for its tab: the state, and the sign-in page as a QR while a code waits to be typed.
 static void put_drive(bool force) {
     static mail_drive last;
@@ -117,6 +133,7 @@ static void put_drive(bool force) {
     DriveView v = drive_view();
     put32((uint8_t *)&d.state, v.state);
     put32((uint8_t *)&d.copies, v.copies);
+    put32((uint8_t *)&d.saves, saves_count());
     strlcpy(d.code, v.code.c_str(), sizeof d.code);
     strlcpy(d.account, v.account.c_str(), sizeof d.account);
     strlcpy(d.busy, v.busy.c_str(), sizeof d.busy);

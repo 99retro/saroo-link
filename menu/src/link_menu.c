@@ -144,7 +144,15 @@ void link_patch_game(char *id)
 // The MCU's cover, into the box beside the list (gif_timer, main.c). Covers are 128 wide; taller ones are cut.
 void link_cover(int flag, int *w, int *h, int *x, int *y)
 {
-	if (flag < 3) return;  // the card's background picture: left as it is
+	int clear = flag < 3;  // the card's background picture is in the layer: our backdrop makes way for it
+	if (clear != ui_sky_clear) {
+		ui_sky_clear = clear;
+		if (shown) ui_draw(screen, &st);
+	}
+	if (clear) {
+		CCRNA = 0x1300;  // the picture at 12/32 (the SAROO's own menu: 24/32): the header's and the footer's texts sit right on it
+		return;
+	}
 	if (*h > UI_COVER_H) *h = UI_COVER_H;
 	*x = UI_COVER_X + (UI_COVER_W - *w) / 2;
 	*y = UI_COVER_Y + (UI_COVER_H - *h) / 2;
@@ -476,8 +484,12 @@ static const int tab_mail[TABS] = {SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_S
 static void fill_tab(int tab)
 {
 	st.qr_n = 0;
-	struct mail_qr *q = tab == TAB_LINK ? &mb->web : tab == TAB_DRIVE ? &mb->drive_qr : &mb->profile;
-	u32 qn = !alive ? 0 : tab == TAB_LINK ? RD(web.n) : tab == TAB_RA ? RD(profile.n) : tab == TAB_DRIVE ? RD(drive_qr.n) : 0;
+	st.drive_state = alive ? (int)RD(drive.state) : DRIVE_OFF;
+	int drive_on = st.drive_state == DRIVE_ON, drive_off = st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR;
+	// Signed out of RetroAchievements or of the Drive: the Link's page, where a phone does it. Then the profile, Google's page.
+	struct mail_qr *q = tab == TAB_LINK || (tab == TAB_RA && !st.ra_user) || (tab == TAB_DRIVE && drive_off) ? &mb->web
+	                  : tab == TAB_RA ? &mb->profile : tab == TAB_DRIVE && st.drive_state == DRIVE_CODE ? &mb->drive_qr : 0;
+	u32 qn = alive && q ? *(volatile u32 *)&q->n : 0;
 	if (qn && qn * qn <= MAIL_QR) st.qr = q->m, st.qr_n = qn;
 	st.nnets = alive ? RD(nnets) : 0;
 	if (st.nnets > MAIL_NETS) st.nnets = MAIL_NETS;
@@ -498,8 +510,7 @@ static void fill_tab(int tab)
 	}
 	struct mail_drive *d = &mb->drive;
 	d->code[15] = d->account[47] = d->last[19] = d->busy[11] = d->error[47] = 0;
-	st.drive_state = alive ? (int)RD(drive.state) : DRIVE_OFF;
-	st.drive_copies = RD(drive.copies);
+	st.drive_copies = RD(drive.copies), st.drive_saves = RD(drive.saves);
 	st.drive_code = d->code, st.drive_account = d->account, st.drive_last = d->last, st.drive_busy = d->busy, st.drive_error = d->error;
 	st.card_known = alive && RD(card_known);
 	for (int i = 0; i < SETS; i++) st.card[i] = RD(card[i]);
@@ -511,7 +522,6 @@ static void fill_tab(int tab)
 	if (tab == TAB_SAVES) hint(0, H_A, 0, "Back up", "Copiar");
 	if (tab == TAB_SAVES && st.nsaves) hint(3, H_KEY, "X", "Delete", "Apagar");
 	if (tab == TAB_SETTINGS) hint(0, H_A, 0, "Change", "Trocar");
-	int drive_on = st.drive_state == DRIVE_ON, drive_off = st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR;
 	if (tab == TAB_DRIVE && drive_on) hint(0, H_A, 0, "Back up now", "Copiar agora");
 	if (tab == TAB_DRIVE && drive_off) hint(0, H_A, 0, "Connect", "Conectar");
 	int first = tab == TAB_LINK || (tab == TAB_DRIVE && !drive_on && !drive_off) ? 0 : 1;
@@ -570,7 +580,8 @@ static void change(int row, int dir)
 		st.status = (char *)T("The Link has not read the card yet.", "O Link ainda não leu o cartão.");
 		return;
 	}
-	int set = row - 1, now = st.card[set], next;
+	static const int row_set[SETS] = {SET_SORT, SET_MUSIC, SET_BACKGROUND, SET_UPDATE};  // the rows as screens.c draws them
+	int set = row_set[row - 1], now = st.card[set], next;
 	if (set == SET_SORT) next = (now + 3 + dir) % 3;
 	else if (set == SET_UPDATE) next = !now;
 	else if (now == 0) {
@@ -585,8 +596,8 @@ static void change(int row, int dir)
 static void link_screens(void)
 {
 	u16 bgon = BGON;
-	BGON = 0x0001;  // the cover's layer off: inside its window it sits over everything
-	int tab = TAB_LINK, draw = 2, erase = 0;  // erase: the save (place + 1) X was pressed on once
+	BGON = ui_sky_clear ? 0x0003 : 0x0001;  // a cover's layer off: inside its window it sits over everything
+	int tab = TAB_LINK, draw = 2, erase = 0, sure = 0;  // erase: the save (place + 1) X was pressed on once; sure: so was a sign out
 	st.status = 0;
 	pending = 0;
 	enter_tab(tab);
@@ -603,6 +614,7 @@ static void link_screens(void)
 		if (!c) {
 			if (!vblank()) continue;
 			int changed = tick();
+			if (save_lang() && !changed) changed = 2;  // Settings' language goes to the card here, not only back in the SAROO's menus
 			if (changed) draw = tab == TAB_WIFI || tab == TAB_SAVES ? 1 : 2;
 			if (changed == 1 && draw == 1) fill_link(), ui_draw_header(&st);
 			continue;
@@ -610,7 +622,7 @@ static void link_screens(void)
 		if (BUTTON_DOWN(c, PAD_C)) break;
 		if (BUTTON_DOWN(c, PAD_LT) || BUTTON_DOWN(c, PAD_RT)) {
 			tab = (tab + (BUTTON_DOWN(c, PAD_RT) ? 1 : TABS - 1)) % TABS;
-			st.status = 0;
+			st.status = 0, sure = 0;
 			enter_tab(tab);
 			draw = 2;
 		} else if (tab == TAB_SETTINGS && (BUTTON_DOWN(c, PAD_LEFT) || BUTTON_DOWN(c, PAD_RIGHT) || BUTTON_DOWN(c, PAD_A))) {
@@ -623,7 +635,8 @@ static void link_screens(void)
 			erase = 0;
 			ui_draw_rows(screen, &st);
 		} else if (BUTTON_DOWN(c, PAD_A)) {
-			act(tab);
+			if (tab == TAB_RA && st.ra_user && !sure) sure = 1, st.status = (char *)T("Press A again to sign out.", "Aperte A de novo pra sair da conta.");
+			else act(tab), sure = 0;
 			draw = 2;
 		} else if (tab == TAB_SAVES && BUTTON_DOWN(c, PAD_X) && st.nsaves && !pending) {
 			static char which[4];
@@ -636,7 +649,11 @@ static void link_screens(void)
 				erase = 0;
 			}
 			draw = 1;
+		} else if (tab == TAB_DRIVE && BUTTON_DOWN(c, PAD_X) && st.drive_state == DRIVE_ON && !sure) {
+			sure = 1, st.status = (char *)T("Press X again to unlink the Drive.", "Aperte X de novo pra desvincular o Drive.");
+			draw = 2;
 		} else if (tab == TAB_DRIVE && BUTTON_DOWN(c, PAD_X) && st.drive_state == DRIVE_ON) {
+			sure = 0;
 			ask(REQ_DRIVE, "disconnect", 0, T("Disconnecting the Drive...", "Desconectando o Drive..."));
 			draw = 2;
 		}

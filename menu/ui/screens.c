@@ -222,9 +222,15 @@ static void ra_screen(const struct ui_state *st)
 	line(y, T("Account", "Conta"), st->ra_user ? st->ra_user : T("signed out", "sem login"), st->ra_user ? P_GOLD : P_K0); y += ROW + 3;
 	if (st->ra_user) { line(y, T("Points", "Pontos"), pts, P_PALE); y += ROW + 3; }
 	if (st->games_total) { line(y, T("Games", "Jogos"), games, P_PALE); y += ROW + 3; }
-	ui_text(18, y + 4, T("Unlocks show over the game,", "As conquistas aparecem por"), P_K0); y += ROW;
-	ui_text(18, y + 4, T("on the TV.", "cima do jogo, na TV."), P_K0);
-	if (st->ra_user) qr(st, T("your profile", "seu perfil"));
+	if (st->ra_user) {
+		ui_text(18, y + 4, T("Unlocks show over the game,", "As conquistas aparecem por"), P_K0); y += ROW;
+		ui_text(18, y + 4, T("on the TV.", "cima do jogo, na TV."), P_K0);
+	} else {  // the QR is the Link's page: signing in there needs no typing on the TV
+		ui_text(18, y + 4, T("Scan to sign in on the", "Aponte a câmera e entre"), P_PALE); y += ROW;
+		ui_text(18, y + 4, T("Link's page, from a phone.", "pela página do Link."), P_PALE); y += ROW + 4;
+		ui_text(18, y + 4, T("Or press A and type here.", "Ou aperte A e digite aqui."), P_K0);
+	}
+	qr(st, st->ra_user ? T("your profile", "seu perfil") : T("sign in by phone", "entre pelo celular"));
 }
 
 static void saves_rows(const struct ui_state *st)
@@ -328,7 +334,7 @@ static void game_screen(const struct ui_state *st)
 // Google Drive: sign in with a code typed on a phone (the QR opens the page), then the copies go up by themselves.
 static void drive_screen(const struct ui_state *st)
 {
-	char n[16];
+	char n[16], s[32];
 	int y = TAB_Y + 30;
 	tabs(4);
 	panel(TAB_Y, TAB_H, S_SAVE, "Google Drive", st->drive_state == 3 ? T("connected", "conectado") : 0);
@@ -346,8 +352,11 @@ static void drive_screen(const struct ui_state *st)
 		snprintf(n, sizeof n, "%d", st->drive_copies);
 		line_w(y, T("Account", "Conta"), st->drive_account && st->drive_account[0] ? st->drive_account : "Google", P_GOLD, 206); y += ROW + 3;
 		line_w(y, T("Last copy", "Atualizado"), st->drive_last && st->drive_last[0] ? st->drive_last : "-", P_PALE, 206); y += ROW + 3;
-		line_w(y, T("Copies", "Cópias"), n, P_PALE, 206); y += ROW + 3;
-		if (st->drive_busy && st->drive_busy[0]) { line_w(y, T("Now", "Agora"), st->drive_busy, P_A, 206); y += ROW + 3; }
+		snprintf(s, sizeof s, T("%d in the copy", "%d na cópia"), st->drive_saves);
+		line_w(y, "Saves", s, P_PALE, 206); y += ROW + 3;
+		snprintf(s, sizeof s, T("%s in the Drive", "%s no Drive"), n);
+		line_w(y, T("Copies", "Cópias"), s, P_PALE, 206); y += ROW + 3;
+		if (st->drive_busy && st->drive_busy[0]) { line_w(y, T("Now", "Agora"), st->drive_busy, P_A, 206); break; }
 		ui_text_fit(18, y + 4, T("A copy goes up when a game starts", "Uma cópia sobe quando um jogo abre"), P_K0, 284); y += ROW;
 		ui_text_fit(18, y + 4, T("with saves that changed. The newest 30 stay.", "com saves novos. Ficam as 30 mais novas."), P_K0, 284);
 		break;
@@ -356,9 +365,12 @@ static void drive_screen(const struct ui_state *st)
 		break;
 	default:  // DRIVE_OFF, DRIVE_ERROR
 		if (st->drive_state == 4) { ui_text_fit(18, y, st->drive_error && st->drive_error[0] ? st->drive_error : T("Something went wrong.", "Algo deu errado."), P_BAD, 284); y += ROW + 6; }
-		ui_text_fit(18, y, T("Copies of your saves in your Google Drive,", "Cópias dos seus saves no seu Google Drive,"), P_PALE, 284); y += ROW;
-		ui_text_fit(18, y, T("sent by themselves, in a folder SAROO Link.", "enviadas sozinhas, numa pasta SAROO Link."), P_PALE, 284); y += ROW + 6;
-		ui_text_fit(18, y, T("The Link sees only the files it puts there.", "O Link só vê os arquivos que ele mesmo põe lá."), P_K0, 284);
+		ui_text(18, y, T("Your saves, copied by", "Seus saves, copiados"), P_PALE); y += ROW;
+		ui_text(18, y, T("themselves to your Drive.", "sozinhos pro seu Drive."), P_PALE); y += ROW + 6;
+		ui_text(18, y, T("Scan to link the account", "Aponte a câmera e vincule"), P_SOFT); y += ROW;
+		ui_text(18, y, T("on the Link's page.", "a conta na página do Link."), P_SOFT); y += ROW + 6;
+		ui_text(18, y, T("Or press A: a code here.", "Ou aperte A: código aqui."), P_K0);
+		qr(st, T("link by phone", "vincule pelo celular"));
 	}
 }
 

@@ -6,7 +6,8 @@
 #include <string.h>
 #include <zlib.h>
 
-static unsigned char fb[UI_W * UI_H];
+static unsigned char fb[UI_W * UI_H], bg[UI_W * UI_H * 3];
+static int has_bg;
 
 int ui_wide(int x, int y, int ucs, int c, int draw)  // the menu uses the SAROO's fonts; here a box
 {
@@ -35,7 +36,8 @@ static void png(const char *path)
 		*p++ = 0;
 		for (int x = 0; x < W; x++) {
 			int c = fb[(y / S) * UI_W + x / S];
-			unsigned v = c ? ui_palette[c] : (((x / 12) ^ (y / 12)) & 1 ? 0x505050 : 0x303030);
+			unsigned char *b = bg + ((y / S) * UI_W + x / S) * 3;  // the card's picture, at the 12/32 link_init asks for (CCRNA)
+			unsigned v = c ? ui_palette[c] : has_bg ? b[0] * 3 / 8 | b[1] * 3 / 8 << 8 | b[2] * 3 / 8 << 16 : (((x / 12) ^ (y / 12)) & 1 ? 0x505050 : 0x303030);
 			*p++ = v & 0xff; *p++ = v >> 8 & 0xff; *p++ = v >> 16 & 0xff;
 		}
 	}
@@ -56,10 +58,12 @@ int main(int argc, char **argv)
 	const char *dir = argc > 1 ? argv[1] : ".";
 	int pt = !(argc > 2 && !strcmp(argv[2], "en"));
 	ui_fb = fb;
+	FILE *pic = argc > 3 ? fopen(argv[3], "rb") : 0;  // 320x240 RGB: the screens as with a picture on the card
+	if (pic) has_bg = ui_sky_clear = fread(bg, 1, sizeof bg, pic) == sizeof bg, fclose(pic);
 	struct ui_state st = {
 		.link = 1, .version = "0.2.0", .ssid = "Casa", .ip = "192.168.1.50", .clock = "14:32", .ra_user = "someone",
 		.rssi = -52, .ra_points = 1234, .ra_games = 19, .games_total = 35, .lang = pt, .lang_name = pt ? "Português (Brasil)" : "English",
-		.game_known = 1, .game_exmem = 2, .game_cover = 1, .game_name = "X-Men vs. Street Fighter", .game_gid = "T-1226G   V1.002", .card_known = 1, .card = {1, 1, 1, 2}, .drive_state = 2, .drive_code = "FTZ-SQQ-WKQF", .drive_account = "someone@gmail.com", .drive_last = "14/12 15:04 UTC", .drive_copies = 7, .drive_busy = "",
+		.game_known = 1, .game_exmem = 2, .game_cover = 1, .game_name = "X-Men vs. Street Fighter", .game_gid = "T-1226G   V1.002", .card_known = 1, .card = {1, 1, 1, 2}, .drive_state = 2, .drive_code = "FTZ-SQQ-WKQF", .drive_account = "someone@gmail.com", .drive_last = "14/12 15:04 UTC", .drive_copies = 7, .drive_saves = 6, .drive_busy = "",
 		.nets = {{"Casa", 4, 1}, {"Casa_5G", 3, 1}, {"Vizinho", 2, 1}, {"Café Wi-Fi", 2, 0}, {"Escritório", 1, 1}}, .nnets = 5,
 		.field_label = pt ? "Senha de Casa" : "Password for Casa", .field = "********", .key_row = 1, .key_col = 4,
 		.saves = {{"DAYTONA", 2, "14/12 10:12"}, {"GUARDIAN", 4, "13/12 22:40"}, {"NIGHTS", 3, "13/12 21:05"},
@@ -118,6 +122,18 @@ int main(int argc, char **argv)
 			ui_draw(s, &st);
 			snprintf(path, sizeof path, "%s/7-settings-music.png", dir);
 			png(path);
+		}
+		if (s == UI_RA || s == UI_DRIVE) {  // and signed out: the QR is the Link's page
+			const char *user = st.ra_user;
+			int state = st.drive_state;
+			struct ui_hint h[4] = {{H_A, 0, s == UI_RA ? (pt ? "Entrar" : "Sign in") : (pt ? "Conectar" : "Connect")}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
+			memcpy(st.hints, h, sizeof st.hints);
+			st.ra_user = 0, st.drive_state = 0;
+			memset(fb, 0, sizeof fb);
+			ui_draw(s, &st);
+			snprintf(path, sizeof path, "%s/%s-out.png", dir, names[s]);
+			png(path);
+			st.ra_user = user, st.drive_state = state;
 		}
 		if (s == UI_DRIVE) {  // and once signed in
 			st.drive_state = 3;

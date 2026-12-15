@@ -56,7 +56,7 @@ struct ui_state {
 	// Google Drive: state as link_mail.h's DRIVE_*; code while one waits to be typed (the QR is the page's)
 	int game_known, game_exmem, game_cover; const char *game_name, *game_gid;  // UI_GAME: one game's options
 	int card_known, card[4];  // the card's settings (link_mail.h: SET_*); known: the Link has read them
-	int drive_state, drive_copies; const char *drive_code, *drive_account, *drive_last, *drive_busy, *drive_error;
+	int drive_state, drive_copies, drive_saves; const char *drive_code, *drive_account, *drive_last, *drive_busy, *drive_error;
 };
 
 void ui_draw(int screen, const struct ui_state *st);       // the whole screen

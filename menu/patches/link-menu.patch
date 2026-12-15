@@ -1,3 +1,22 @@
+diff --color -ru a/cdblock.c b/cdblock.c
+--- a/cdblock.c	2026-12-15 14:42:46
++++ b/cdblock.c	2026-12-15 14:42:54
+@@ -911,6 +911,7 @@
+ 
+ u32 *toc_buf = (u32*)0x06090000;
+ 
++#ifndef LINK_MENU  // the serial shell's CD tests: the Link's menu needs their room (ldscript: 128 KB)
+ void show_toc(void)
+ {
+ 	int i;
+@@ -1069,6 +1070,7 @@
+ 	//cdc_read_sector(0xd5, 0x195, 0x06040000);
+ 
+ }
++#endif
+ 
+ void cd_speed_test(void)
+ {
 diff --color -ru a/conio.c b/conio.c
 --- a/conio.c	2026-12-14 11:42:39
 +++ b/conio.c	2026-12-14 11:42:39
@@ -223,3 +242,22 @@ diff --color -ru a/main.h b/main.h
  void menu_init(void);
  void add_menu_item(MENU_DESC *menu, char *item);
  int menu_run(MENU_DESC *menu);
+diff --color -ru a/sci_shell.c b/sci_shell.c
+--- a/sci_shell.c	2026-12-15 14:42:46
++++ b/sci_shell.c	2026-12-15 14:42:54
+@@ -272,6 +272,7 @@
+ 		CMD(d) { dump(argc, arg, 0); }
+ 		CMD(go){ void (*go)(void) = (void(*)(void))arg[0]; go(); }
+ 
++#ifndef LINK_MENU
+ 		CMD(t) {
+ 			void cd_cmd(void);
+ 			cd_cmd();
+@@ -280,6 +281,7 @@
+ 			void cdc_file_test(void);
+ 			cdc_file_test();
+ 		}
++#endif
+ 		CMD(m) { bios_run_cd_player(); } /* 运行系统CD播放器 */
+ 		CMD(n) { bios_cd_cmd(0); }       /* 启动游戏 */
+ 		CMD(cds) {

@@ -39,7 +39,7 @@ struct mail_qr { uint32_t n; uint8_t m[MAIL_QR]; };                         // n
 // A game of the list, for its Options screen. exmem: 0 none, 1 the 1 MB cartridge, 2 the 4 MB one; cover: 1 it has
 // one in cover.bin.
 struct mail_game { uint32_t index, known, exmem, cover; char folder[64], gid[20]; };
-struct mail_drive { uint32_t state, copies; char code[16], account[48], last[20], busy[12], error[48]; };
+struct mail_drive { uint32_t state, copies; char code[16], account[48], last[20], busy[12], error[48]; uint32_t saves; };  // saves: in the Link's copy of the card's save file
 
 struct mail {
 	// 0x000 the menu's
@@ -69,7 +69,7 @@ struct mail {
 	uint8_t pad4[0x2A00 - 0x28E8];
 	// 0x2A00 the copies of the saves in Google Drive, and the sign-in page's address as a QR code
 	struct mail_drive drive;
-	uint8_t pad5[0x2C00 - 0x2A98];
+	uint8_t pad5[0x2C00 - 0x2A9C];
 	struct mail_qr drive_qr;
 	// 0x3400 the card's settings (SET_*), and whether the Link has read them (0: not yet)
 	uint32_t card_known, card[SETS];
