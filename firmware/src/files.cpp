@@ -477,6 +477,22 @@ static bool held_give(uint8_t *dst, uint32_t n, void *ctx) {
     return true;
 }
 
+int card_replace(const String &path, const uint8_t *data, uint32_t size) {
+    String fresh = path + ".new", old = path + ".old";
+    Held h = {(uint8_t *)data, size, 0};
+    uint32_t crc = esp_rom_crc32_le(0, data, size);
+    if (!cart_take(5000)) return -3;
+    bool ok = store(fresh, size, held_give, &h, crc);
+    cart_give();
+    if (!ok) return -5;
+    command("frm " + old);  // one left by an earlier try
+    int err = card_move(path, old);
+    if (err) return command("frm " + fresh), err;
+    if ((err = card_move(fresh, path))) return card_move(old, path), err;
+    command("frm " + old);
+    return 0;
+}
+
 // ponytail: the SAROO's own FatFs has no f_rename; a module with "mv" does it in place, an older one gets a copy
 // through PSRAM (up to 4 MB) and the old file removed once the new one reads back the same.
 int card_move(const String &from, const String &to) {

@@ -15,11 +15,12 @@
 #include "menu_link.h"
 #include "ra.h"
 #include "fwupdate_text.h"
+#include "files.h"
 
 static const char *const REPO = "https://github.com/99retro/saroo-link";
 static SemaphoreHandle_t lock;
 static String latest, state, from;  // behind the lock. from: a firmware from somewhere else, asked for on the page
-static volatile bool automatic, want_look, want_install, want_try, installed;
+static volatile bool automatic, want_look, want_install, want_try, installed, want_menu;
 static volatile uint32_t looks;
 
 static void say(const String &text) {
@@ -158,6 +159,72 @@ static void install(bool keep) {
     say(what + " installed: the Link restarts into it when no game is running");
 }
 
+// The Link's menu on the card (menu/, GPL-3.0): the release's saroo-link-menu-<version>.bin, the one made for the
+// Link that runs, put on the card once per version of the Link. Only on a card that has the Link's menu already
+// (one with the SAROO's own keeps it) and with that menu on the TV, no game. It works from the next time the
+// console is switched on: the SAROO reads ssfirm.bin when it starts.
+struct Held {
+    uint8_t *data;
+    size_t got, room;
+};
+
+static esp_err_t on_menu(esp_http_client_event_t *event) {
+    if (event->event_id != HTTP_EVENT_ON_DATA || esp_http_client_get_status_code(event->client) != 200) return ESP_OK;
+    Held *h = (Held *)event->user_data;
+    if (h->got + event->data_len > h->room) return ESP_FAIL;
+    memcpy(h->data + h->got, event->data, event->data_len);
+    h->got += event->data_len;
+    return ESP_OK;
+}
+
+static void menu_turn() {
+    static uint8_t tries;  // three a start, ten minutes apart
+    static uint32_t next;
+    if (want_menu) want_menu = false, tries = 0, next = millis();
+    if (tries >= 3 || (int32_t)(millis() - next) < 0 || !cart_ready || !menu_link_there() || !menu_link_alive() || !cart_files_ok()) return;
+    Preferences prefs;
+    prefs.begin("update", true);
+    String there = prefs.getString("menu");
+    prefs.end();
+    if (there == LINK_VERSION) return;
+    tries++, next = millis() + 600000;
+    String url = String(REPO) + "/releases/download/v" + LINK_VERSION + "/saroo-link-menu-" + LINK_VERSION + ".bin";
+    Held h = {(uint8_t *)heap_caps_malloc(1 << 20, MALLOC_CAP_SPIRAM), 0, 1 << 20};
+    if (!h.data) return;
+    char name[64];
+    agent(name, sizeof name);
+    esp_http_client_config_t config = {};
+    config.url = url.c_str();
+    config.user_agent = name;
+    config.timeout_ms = 20000;
+    config.crt_bundle_attach = esp_crt_bundle_attach;
+    config.buffer_size = 8192;  // as download() above
+    config.buffer_size_tx = 8192;
+    config.event_handler = on_menu;
+    config.user_data = &h;
+    esp_http_client_handle_t http = esp_http_client_init(&config);
+    esp_err_t err = esp_http_client_perform(http);
+    int status = esp_http_client_get_status_code(http);
+    esp_http_client_cleanup(http);
+    // The Link's menu has the agent in it, and the agent's control block starts "SLAG"
+    bool menu = err == ESP_OK && status == 200 && h.got > 65536 && memmem(h.data, h.got, "SLAG", 4);
+    if (!menu) {
+        logf("update: no menu %s for the card (error %d, status %d, %u bytes)", LINK_VERSION, (int)err, status, (unsigned)h.got);
+    } else {
+        say(String("menu ") + LINK_VERSION + ": onto the card");
+        int e = card_replace("/SAROO/ssfirm.bin", h.data, h.got);
+        if (!e) {
+            prefs.begin("update");
+            prefs.putString("menu", LINK_VERSION);
+            prefs.end();
+            tries = 3;
+        }
+        say(e ? String("menu ") + LINK_VERSION + ": not put on the card (error " + e + "), the one there stays" :
+                String("menu ") + LINK_VERSION + " on the card: it starts the next time the console is switched on");
+    }
+    free(h.data);
+}
+
 // No game to disturb: nothing on the cable, or the console in the SAROO's menu.
 static bool quiet() { return !cart_ready || (menu_link_there() ? menu_link_alive() : !ra_state().tracking); }
 
@@ -177,6 +244,7 @@ void update_turn() {
         next_look = millis() + 24 * 3600 * 1000;
     }
     if (want_try) want_try = false, install(false);
+    menu_turn();
     bool go = want_install;
     if (!go && automatic && tries < 3 && (int32_t)(millis() - next_try) >= 0 && quiet() && update_view().newer) go = true, tries++, next_try = millis() + 600000;
     if (go) want_install = false, install(true);
@@ -226,7 +294,13 @@ void update_web(WebServer &web) {
         else if (action == "install") update_install(web.arg("url"));
         else if (action == "try") want_try = true;
         else if (action == "auto") update_automatic(web.arg("value").toInt());
-        else return web.send(400, "text/plain", "action: check, install, auto or try");
+        else if (action == "menu") {  // the menu of this version onto the card again
+            Preferences prefs;
+            prefs.begin("update");
+            prefs.remove("menu");
+            prefs.end();
+            want_menu = true;
+        } else return web.send(400, "text/plain", "action: check, install, auto, try or menu");
         web.send(200, "application/json", update_json());
     });
 }

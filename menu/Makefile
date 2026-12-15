@@ -5,7 +5,7 @@
 #   make preview        build/preview/<lang>/*.png: the screens, drawn on this computer by the same code
 #   make texts          the texts in the other languages, from tr/*.json
 #   SAROO_GIT=~/Github/SAROO make    fetch from a local clone instead of GitHub
-SAROO_REV = c31bf6192eff59533d7268dfdf6c791f11a1f7c9
+SAROO_REV = 594a15e59de12fd75b8fa9dd4431d743005b6cf3
 SAROO_GIT ?= https://github.com/tpunix/SAROO
 SRC = build/Firm_Saturn
 RUN = docker run --rm -v $(CURDIR):/w -w /w/$(SRC) saroo-menu-gcc

@@ -1,0 +1,9 @@
+The SAROO Link's menu (this folder: menu/) is licensed under the GNU General Public License, version 3.0 only
+(GPL-3.0-only), the same terms as the SAROO it is built from (tpunix/SAROO, Firm_Saturn, under GPL-3.0-only since
+commit 594a15e). The menu's binary, ssfirm.bin, is that program with these files built in, and with the Saturn-side
+agent and controller (ss-agent/agent.S and control.S), which are licensed under the same terms as part of it. Whoever
+has the binary may have the source: this folder, ss-agent/, and Firm_Saturn at the SAROO_REV that menu/Makefile names.
+
+The complete license text is in COPYING, next to this file.
+
+The rest of this repository keeps its own terms; this notice does not relicense it.

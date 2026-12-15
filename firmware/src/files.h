@@ -21,6 +21,10 @@ bool config_set(const char *key, const String &value, bool keep = false);
 int config_value(const char *key, int fallback);
 // A file of the card to another name (card_path.h: monitor_err; -4 too big to copy without the module's "mv").
 int card_move(const String &from, const String &to);
+// A file of the card replaced whole and safely: the new one written beside it and read back, then put in its
+// place; the old one taken away only once the new one is there (back in its place if the new one could not go).
+// 0 done; otherwise as card_move, or -5 the new one did not write. Only while cart_files_ok().
+int card_replace(const String &path, const uint8_t *data, uint32_t size);
 // A game's section of saroocfg.txt (by the game's 16-character id, as the SAROO matches them): its lines ("" when
 // there is none), and its lines that start with prefix put in place of by line ("": taken out; the section made
 // when there is none).
