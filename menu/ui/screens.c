@@ -298,19 +298,24 @@ static void game_rows(const struct ui_state *st)
 	ui_rect(14, PANEL_Y + 30, 292, PANEL_H - 36, P_SCREEN);
 	if (st->game_gid && st->game_gid[0]) line_w(y, T("Disc", "Disco"), st->game_gid, P_PALE, 200);
 	y += ROW + 8;
-	for (int i = 0; i < 2; i++, y += ROW + 3) {
+	for (int i = 0; i < 3; i++, y += ROW + 3) {
 		int on = i == st->cur;
+		const char *r = i == 1 ? (st->game_cover ? T("on the card", "no cartão") : T("none", "nenhuma")) : v;
 		if (on) row_sel(14, y, 292);
-		ui_text(28, y, i ? T("Remove from the card", "Apagar do cartão") : T("Expansion RAM", "Memória extra"), on ? (i ? P_B : P_GOLD) : P_SOFT);
-		if (i) continue;
-		if (on) ui_text(290 - w - 14, y, "<", P_SOFT);
-		ui_text(290 - w, y, v, on ? P_PALE : P_SOFT);
-		if (on) ui_text(294, y, ">", P_SOFT);
+		ui_text(28, y, i == 2 ? T("Remove from the card", "Apagar do cartão") : i ? T("Cover", "Capa") : T("Expansion RAM", "Memória extra"),
+		        on ? (i ? P_B : P_GOLD) : P_SOFT);
+		if (i == 2) continue;
+		w = ui_text_w(r);
+		if (on && !i) ui_text(290 - w - 14, y, "<", P_SOFT);
+		ui_text(290 - w, y, r, on ? P_PALE : P_SOFT);
+		if (on && !i) ui_text(294, y, ">", P_SOFT);
 	}
 	y += 6;
-	ui_text_fit(18, y, st->cur ? T("The folder and every file in it.", "A pasta e todos os arquivos dela.")
-	                           : T("The RAM cartridge the game wants.", "O cartucho de RAM que o jogo pede."), P_K0, 284);
-	if (!st->cur) ui_text_fit(18, y + ROW, T("Counts from its next start.", "Vale da próxima vez que abrir."), P_K0, 284);
+	ui_text_fit(18, y, st->cur == 2 ? T("The folder and every file in it.", "A pasta e todos os arquivos dela.")
+	                   : st->cur ? T("A takes it away. A new one: from the web page.", "A tira. Uma nova: pela página web.")
+	                             : T("The RAM cartridge the game wants.", "O cartucho de RAM que o jogo pede."), P_K0, 284);
+	if (st->cur != 2)
+		ui_text_fit(18, y + ROW, st->cur ? T("Gone at the next power-on.", "Some quando ligar de novo.") : T("Counts from its next start.", "Vale da próxima vez que abrir."), P_K0, 284);
 }
 
 static void game_screen(const struct ui_state *st)

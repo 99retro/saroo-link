@@ -229,6 +229,9 @@ static String game_request(const char *place, const char *what, bool pt) {
         said = done ? (pt ? "Salvo. Vale quando o jogo abrir." : "Saved. Counts when the game starts.") : (pt ? "Não deu pra salvar." : "Could not save it.");
     } else if (w.startsWith("exmem=")) {
         said = pt ? "Esse disco não tem um id que o SAROO leia." : "This disc has no id the SAROO reads.";
+    } else if (w == "cover=0") {
+        bool done = !cover_of(folder, true);
+        said = done ? (pt ? "Capa tirada. Some quando ligar de novo." : "Cover taken away. Gone at the next power-on.") : (pt ? "Não deu pra tirar a capa." : "Could not take the cover away.");
     } else if (w == "remove") {
         int err = card_rmdir(dir);
         logf("menu: %s removed from the TV: %d", dir.c_str(), err);
@@ -239,6 +242,7 @@ static String game_request(const char *place, const char *what, bool pt) {
     String section = gid.length() ? config_game(gid) : "";
     put32((uint8_t *)&g.index, index);
     put32((uint8_t *)&g.known, 1);
+    put32((uint8_t *)&g.cover, folder.length() && cover_of(folder, false) == 1);
     put32((uint8_t *)&g.exmem, section.indexOf("exmem_4M") >= 0 ? 2 : section.indexOf("exmem_1M") >= 0 ? 1 : 0);
     strlcpy(g.folder, folder.c_str(), sizeof g.folder);
     strlcpy(g.gid, gid.c_str(), sizeof g.gid);

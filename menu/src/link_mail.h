@@ -18,8 +18,8 @@ typedef unsigned int uint32_t;
 // The menu asks (req_seq goes up by one per request), the Link answers (ack_seq = req_seq when done).
 enum { REQ_NONE, REQ_WIFI_SCAN, REQ_WIFI_JOIN, REQ_RA_LOGIN, REQ_RA_LOGOUT, REQ_SAVES, REQ_LANG, REQ_DRIVE, REQ_SET, REQ_GAME };  // req_arg: the SAROO's lang_id; REQ_DRIVE: req_text[0] connect|disconnect|sync
 // REQ_SET: req_text[0] one of SET_KEYS, req_text[1] its new value (a number)
-// REQ_GAME: req_text[0] the game's place in the SAROO's list (IMGINFO, decimal), req_text[1] "" (tell), "exmem=<0|1|2>" or
-// "remove"; the answer in game
+// REQ_GAME: req_text[0] the game's place in the SAROO's list (IMGINFO, decimal), req_text[1] "" (tell), "exmem=<0|1|2>", "cover=0"
+// (taken away) or "remove"; the answer in game
 // The Link asks (cmd_seq), the menu answers (cmd_done = cmd_seq).
 enum { CMD_NONE, CMD_LAUNCH };  // cmd_arg: the game's place in the SAROO's list (IMGINFO)
 // What the menu shows, for the Link to know what to keep fresh.
@@ -36,8 +36,9 @@ struct mail_net { char ssid[33]; uint8_t level, lock, pad; };              // le
 struct mail_save { char name[12], when[12]; uint32_t blocks; };
 struct mail_qr { uint32_t n; uint8_t m[MAIL_QR]; };                         // n*n modules, 1 = dark
 // last: when the newest copy went up ("dd/mm HH:MM UTC"); busy: "sending", "listing", "restoring" or ""
-// A game of the list, for its Options screen. exmem: 0 none, 1 the 1 MB cartridge, 2 the 4 MB one.
-struct mail_game { uint32_t index, known, exmem, files; char folder[64], gid[20]; };
+// A game of the list, for its Options screen. exmem: 0 none, 1 the 1 MB cartridge, 2 the 4 MB one; cover: 1 it has
+// one in cover.bin.
+struct mail_game { uint32_t index, known, exmem, cover; char folder[64], gid[20]; };
 struct mail_drive { uint32_t state, copies; char code[16], account[48], last[20], busy[12], error[48]; };
 
 struct mail {

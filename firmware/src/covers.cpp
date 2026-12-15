@@ -170,6 +170,28 @@ static void api_cover() {
     free(picture);
 }
 
+int cover_of(const String &folder, bool remove) {
+    char gid[17];
+    uint32_t sum, size;
+    int v = -1;
+    if (!cart_files_ok() || !(top = (uint8_t *)heap_caps_malloc(TOP, MALLOC_CAP_SPIRAM))) return -1;
+    if (cart_take(5000)) {
+        if (cover_key(folder, gid, sum) && covers_size(size)) {
+            v = 0;
+            if (size > TOP && read_top())
+                for (uint32_t i = 0; v >= 0 && i < ENTRIES && top[i * 32]; i++) {
+                    if (!is(top + i * 32, gid, sum)) continue;
+                    uint8_t gone[12] = {'-'};
+                    v = !remove ? 1 : patch(i * 32, gone, 12) ? 0 : -1;
+                }
+        }
+        cart_give();
+    }
+    free(top);
+    top = nullptr;
+    return v;
+}
+
 static void cover_piece() {
     HTTPUpload &piece = web->upload();
     if (piece.status == UPLOAD_FILE_START) free(incoming), incoming = nullptr, incoming_n = 0;

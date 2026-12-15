@@ -28,5 +28,8 @@ String config_game(const String &gid);
 bool config_game_set(const String &gid, const char *prefix, const String &line);
 // A folder of the card with everything in it.
 int card_rmdir(const String &dir);
+// Has this game (a folder of /SAROO/ISO) a cover in cover.bin: 1 yes, 0 no, -1 could not tell. remove: taken away
+// (0 when done).
+int cover_of(const String &folder, bool remove);
 // /api/cover (covers.cpp): a game's picture in /SAROO/cover.bin, read, put or taken away.
 void covers_begin(WebServer &server);

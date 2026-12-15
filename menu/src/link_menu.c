@@ -668,6 +668,7 @@ static void game_options(MENU_DESC *m)
 			if (RD(game.known) && RD(game.index) == (u32)index) {
 				st.game_known = 1;
 				st.game_exmem = RD(game.exmem);
+				st.game_cover = RD(game.cover);
 				st.game_gid = mb->game.gid;
 			}
 			if (draw == 2) screen = UI_GAME, ui_draw(screen, &st);
@@ -683,13 +684,16 @@ static void game_options(MENU_DESC *m)
 		if (BUTTON_DOWN(c, PAD_C)) break;
 		if (pending) continue;
 		if (BUTTON_DOWN(c, PAD_UP) || BUTTON_DOWN(c, PAD_DOWN)) {
-			st.cur ^= 1, confirm = 0, st.status = 0;
+			st.cur = (st.cur + (BUTTON_DOWN(c, PAD_UP) ? 2 : 1)) % 3, confirm = 0, st.status = 0;
 			draw = 1;
 		} else if (st.cur == 0 && st.game_known && (BUTTON_DOWN(c, PAD_LEFT) || BUTTON_DOWN(c, PAD_RIGHT) || BUTTON_DOWN(c, PAD_A))) {
 			snprintf(arg, sizeof arg, "exmem=%d", (st.game_exmem + (BUTTON_DOWN(c, PAD_LEFT) ? 2 : 1)) % 3);
 			ask(REQ_GAME, place, arg, T("Saving...", "Salvando..."));
 			draw = 1;
-		} else if (st.cur == 1 && BUTTON_DOWN(c, PAD_A)) {
+		} else if (st.cur == 1 && st.game_cover && BUTTON_DOWN(c, PAD_A)) {
+			ask(REQ_GAME, place, "cover=0", T("Taking it away...", "Tirando..."));
+			draw = 1;
+		} else if (st.cur == 2 && BUTTON_DOWN(c, PAD_A)) {
 			if (!confirm++) st.status = (char *)T("Press A again to remove it from the card.", "Aperte A de novo pra apagar do cartão.");
 			else ask(REQ_GAME, place, "remove", T("Removing...", "Apagando...")), confirm = 0;
 			draw = 1;

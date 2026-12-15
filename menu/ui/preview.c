@@ -59,7 +59,7 @@ int main(int argc, char **argv)
 	struct ui_state st = {
 		.link = 1, .version = "0.2.0", .ssid = "Casa", .ip = "192.168.1.50", .clock = "14:32", .ra_user = "someone",
 		.rssi = -52, .ra_points = 1234, .ra_games = 19, .games_total = 35, .lang = pt, .lang_name = pt ? "Português (Brasil)" : "English",
-		.game_known = 1, .game_exmem = 2, .game_name = "X-Men vs. Street Fighter", .game_gid = "T-1226G   V1.002", .card_known = 1, .card = {1, 1, 1, 2}, .drive_state = 2, .drive_code = "FTZ-SQQ-WKQF", .drive_account = "someone@gmail.com", .drive_last = "14/12 15:04 UTC", .drive_copies = 7, .drive_busy = "",
+		.game_known = 1, .game_exmem = 2, .game_cover = 1, .game_name = "X-Men vs. Street Fighter", .game_gid = "T-1226G   V1.002", .card_known = 1, .card = {1, 1, 1, 2}, .drive_state = 2, .drive_code = "FTZ-SQQ-WKQF", .drive_account = "someone@gmail.com", .drive_last = "14/12 15:04 UTC", .drive_copies = 7, .drive_busy = "",
 		.nets = {{"Casa", 4, 1}, {"Casa_5G", 3, 1}, {"Vizinho", 2, 1}, {"Café Wi-Fi", 2, 0}, {"Escritório", 1, 1}}, .nnets = 5,
 		.field_label = pt ? "Senha de Casa" : "Password for Casa", .field = "********", .key_row = 1, .key_col = 4,
 		.saves = {{"DAYTONA", 2, "14/12 10:12"}, {"GUARDIAN", 4, "13/12 22:40"}, {"NIGHTS", 3, "13/12 21:05"},
@@ -105,6 +105,13 @@ int main(int argc, char **argv)
 		}
 		snprintf(path, sizeof path, "%s/%s.png", dir, names[s]);
 		png(path);
+		if (s == UI_GAME) {  // and on the cover's row
+			st.cur = 1;
+			memset(fb, 0, sizeof fb);
+			ui_draw(s, &st);
+			snprintf(path, sizeof path, "%s/9-game-cover.png", dir);
+			png(path);
+		}
 		if (s == UI_SETTINGS) {  // and with a row of the card's chosen
 			st.cur = 2;
 			memset(fb, 0, sizeof fb);

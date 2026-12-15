@@ -54,7 +54,7 @@ struct ui_state {
 	int lang;                 // 0 English, 1 Portuguese (the Link's own texts)
 	const char *lang_name;    // the SAROO's language, in itself
 	// Google Drive: state as link_mail.h's DRIVE_*; code while one waits to be typed (the QR is the page's)
-	int game_known, game_exmem; const char *game_name, *game_gid;  // UI_GAME: one game's options
+	int game_known, game_exmem, game_cover; const char *game_name, *game_gid;  // UI_GAME: one game's options
 	int card_known, card[4];  // the card's settings (link_mail.h: SET_*); known: the Link has read them
 	int drive_state, drive_copies; const char *drive_code, *drive_account, *drive_last, *drive_busy, *drive_error;
 };

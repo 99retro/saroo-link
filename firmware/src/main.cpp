@@ -575,6 +575,9 @@ void setup() {
     MDNS.begin("saroolink");
     MDNS.addService("http", "tcp", 80);
     ArduinoOTA.setHostname("saroolink");
+    // 1 s of silence aborted an update (the default): on this board's Wi-Fi a pause of a second or two is common, and
+    // with little memory free the uploads broke at a few per cent, many times over (14/12/2026).
+    ArduinoOTA.setTimeout(10000);
     ArduinoOTA.begin();
     web.on("/", HTTP_GET, page_home);
     web.on("/api/status", HTTP_GET, api_status);
