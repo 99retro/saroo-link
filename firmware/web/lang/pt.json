@@ -194,4 +194,6 @@
 "clock-here": "Usar o fuso deste aparelho",
 "clock-unset": "sem fuso ainda",
 "clock-wait": "esperando a hora da rede",
-"achs": "As conquistas do jogo" }
+"achs": "As conquistas do jogo",
+  "fav": "Favorito",
+  "recent": "Jogados por último:" }

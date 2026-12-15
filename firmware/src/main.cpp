@@ -39,6 +39,7 @@
 #include "menu_link.h"
 #include "fwupdate.h"
 #include "ra.h"
+#include "played.h"
 #include "saves.h"
 #include "ui.h"
 #include "usb/usb_host.h"
@@ -344,6 +345,7 @@ static void attach_task(void *) {
         if (!seen++) continue;  // the first reading is only something to compare with
         int8_t before = playing;
         playing = moved ? 1 : menu_link_there() && !menu_link_alive() ? -1 : 0;
+        played_tick(playing == 1);
         if (playing == 0 && before != 0 && cart_gated) {  // the menu: when we arrive and after every game
             copy_saves();
             games_scan();
@@ -607,6 +609,7 @@ void setup() {
     last_crash();
     if (!LittleFS.begin(true)) logf("saves: filesystem unavailable");  // true = format on first use
     LittleFS.mkdir("/saves");
+    played_begin();
 
 #ifndef LINK_NO_USB_HOST  // env:diag keeps the native port as a serial console instead
     usb_host_config_t host_config = {};
@@ -667,6 +670,11 @@ void setup() {
     web.on("/", HTTP_GET, page_home);
     web.on("/api/status", HTTP_GET, api_status);
     web.on("/api/games", HTTP_GET, api_games);
+    web.on("/api/played", HTTP_GET, [] { web.send(200, "application/json", played_json()); });
+    web.on("/played", HTTP_POST, [] {
+        if (!played_fav(web.arg("md5"), web.arg("fav") == "1")) return web.send(400, "text/plain", "no such game");
+        done();
+    });
     web.on("/api/achievements", HTTP_GET, [] { web.send(200, "application/json", ra_achievements()); });
     web.on("/wifi", HTTP_POST, page_wifi);
     web.on("/ra", HTTP_POST, page_ra);

@@ -25,6 +25,7 @@
 #include "cart.h"
 #include "popup.h"
 #include "ra.h"
+#include "played.h"
 #include "menu_link.h"
 #include "rc_client.h"
 
@@ -360,6 +361,7 @@ static bool start_game() {
     md5.begin();
     md5.add(ip, sizeof ip);
     md5.calculate();
+    played_start(md5.toString());
     int result = RC_NO_RESPONSE;
     rc_client_begin_load_game(rc, md5.toString().c_str(), on_done, &result);
     if (result != RC_OK && result != RC_NO_GAME_LOADED) {  // no answer (network, memory for TLS): the game may be known

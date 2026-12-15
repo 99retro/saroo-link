@@ -130,7 +130,7 @@ String games_json() {
     xSemaphoreTake(lock, portMAX_DELAY);
     for (size_t i = 0; i < games.size(); i++) {
         out += String(i ? "," : "") + "{\"name\":" + json(games[i].name) + ",\"product\":" + json(games[i].product) + ",\"id\":" +
-               (games[i].id < 0 ? String("null") : String(games[i].id)) + ",\"set\":" + json(games[i].set) + ",\"gid\":" + json(games[i].gid) + "}";
+               (games[i].id < 0 ? String("null") : String(games[i].id)) + ",\"set\":" + json(games[i].set) + ",\"gid\":" + json(games[i].gid) + ",\"md5\":" + json(games[i].md5) + "}";
     }
     xSemaphoreGive(lock);
     return out + "]}";

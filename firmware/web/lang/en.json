@@ -194,4 +194,6 @@
 "clock-here": "Use this device's time zone",
 "clock-unset": "no time zone yet",
 "clock-wait": "waiting for the network's time",
-"achs": "The game's achievements" }
+"achs": "The game's achievements",
+  "fav": "Favourite",
+  "recent": "Played lately:" }

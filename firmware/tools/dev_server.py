@@ -24,6 +24,9 @@ STATUS = {"clock": {"offset": -180, "now": "2026-12-15 17:40"}, "update": {"vers
 GAMES = {"scanning": False, "games": [{"name": "NiGHTS Into Dreams", "product": "MK-81020", "id": 14527, "set": True, "gid": "MK-81020  V1.000"}, {"name": "Guardian Heroes", "product": "MK-81035", "id": 14513, "set": True, "gid": "MK-81035  V1.000"},
                                         {"name": "Radiant Silvergun", "product": "T-32902G", "id": 0, "set": False, "gid": "T-32902G  V1.004"}, {"name": "Sonic R", "product": "MK-81800", "id": 14549, "set": True, "gid": "MK-81800  V1.001"},
                                         {"name": "The King of Fighters '95", "product": "", "id": 0, "set": False, "gid": ""}]}
+for n, g in enumerate(GAMES["games"][:4]):
+    g["md5"] = "%032x" % (n + 1)
+PLAYED = {"%032x" % 1: {"secs": 12600, "last": 1781550000, "fav": True}, "%032x" % 4: {"secs": 1500, "last": 1781460000, "fav": False}}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -43,6 +46,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/api/achievements":
             self.send(json.dumps([{"title": "Wake Up", "description": "Finish Spring Valley", "points": 5, "unlocked": True, "progress": "", "percent": 0, "bucket": "Unlocked", "badge": "/api/cover"},
                                   {"title": "Ideya Collector", "description": "Collect 100 blue chips", "points": 10, "unlocked": False, "progress": "62/100", "percent": 62, "bucket": "Almost There", "badge": "/api/cover"}]), "application/json")
+        elif self.path == "/api/played":
+            self.send(json.dumps(PLAYED), "application/json")
         elif self.path == "/api/games":
             self.send(json.dumps(GAMES), "application/json")
         elif self.path == "/api/settings":
