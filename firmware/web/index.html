@@ -321,7 +321,7 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <div><label data-t="answer-port">Our port</label><input name="port" id="netlink-port" inputmode="numeric" placeholder="1337"></div></div>
         <div class="acts"><button class="btn"><i></i><span data-t="save">Save</span></button></div>
       </form>
-      <p class="note" data-t="netlink-note">The modem of the Saturn's NetLink, with the internet as its telephone line. In the game, any number calls the other player above; a number like *192,168,1,60*1337 (commas for dots) calls that address. Emulators with NetLink (Yabause, Kronos) can be the other side.</p>
+      <p class="note" data-t="netlink-note">The modem of the Saturn's NetLink, with the internet as its telephone line. In the game, any number calls the other player above; a number like *192,168,1,60*1337 (commas for dots) calls that address. Emulators with NetLink (Yabause, Kronos) can be the other side. Homebrew that dials its own server (199401 and the like) is taken there.</p>
     </section>
 
     <!-- files: the card, the SAROO's setup, the look of its menu -->
@@ -505,7 +505,7 @@ function status(s) {
   $("mqtt-now").textContent = s.mqtt;
   if (document.activeElement != $("mqtt-host") && !$("mqtt-host").value) $("mqtt-host").value = s.mqtt_host;
   const phone = s.netlink;
-  $("netlink-now").textContent = phone.fpga ? t("nl-" + phone.state.replace(/ /g, "-")) + "  ·  " + link.ip + ":" + phone.port : t(phone.fpga === false ? "nl-none" : "nl-wait");
+  $("netlink-now").textContent = phone.fpga == null ? t("nl-wait") : t("nl-" + phone.state.replace(/ /g, "-")) + "  ·  " + link.ip + ":" + phone.port + (phone.fpga ? "" : "  ·  " + t("nl-none"));
   if (document.activeElement != $("netlink-peer") && !$("netlink-peer").value) $("netlink-peer").value = phone.peer;
   if (document.activeElement != $("netlink-port") && !$("netlink-port").value) $("netlink-port").value = phone.port;
   $("cart-info").textContent = s.cart_info || "—";

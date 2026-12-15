@@ -30,6 +30,7 @@
 #include "games_list.h"
 #include "mqtt.h"
 #include "netlink.h"
+#include "softuart.h"
 #include <esp_heap_caps.h>
 #include <mbedtls/platform.h>
 #include "popup.h"
@@ -369,22 +370,37 @@ static void bridge_task(void *) {
     }
 }
 
-// The NetLink modem's line. Only with a bitstream that has the UART; the stock one answers "no netlink" and this
-// task then has nothing to do. A visit is one command to the monitor: with RetroAchievements reading the game's
-// memory on the same cable, the two take turns.
+// The NetLink modem's line. With a bitstream that has the UART, any NetLink game; with the stock one, which answers
+// "no netlink", the UART is a block of the SDRAM (softuart.h) and the games are the ones built for it. A visit is
+// one or two commands to the monitor: with RetroAchievements reading the game's memory on the same cable, they
+// take turns.
 static NetLink phone;
 static volatile int phone_fpga = -1;  // -1 not asked yet, 0 the FPGA has no NetLink, 1 it has
 static volatile bool phone_settings = true;
+static SoftUart phone_soft = {[](uint32_t at, uint8_t *dst, uint32_t n) { return cart_read(SOFT_MCU + at, dst, n); },
+                              [](uint32_t at, const uint8_t *src, uint32_t n) { return cart_write(SOFT_MCU + at, src, n); }};
 
 static bool phone_visit(uint8_t lines, const uint8_t *out, size_t n, size_t &taken, uint8_t &mcr, uint8_t *in, size_t &in_n, void *) {
     if (!cart_take(100)) return false;
-    bool ok = cart_net(lines, out, n, taken, mcr, in, in_n);
+    bool ok = phone_fpga ? cart_net(lines, out, n, taken, mcr, in, in_n) : soft_visit(phone_soft, lines, out, n, taken, mcr, in, in_n);
     cart_give();
     return ok;
 }
 
+// The telephone book is the community tunnel's, read where it is kept each time a number is dialled: a server
+// added there is one we can call, and nothing of it is ours to keep.
+static bool phone_book(const char *number, char *host, size_t host_size, uint16_t &port, char *secret, size_t secret_size) {
+    String book;
+    bool found = ra_http_get("https://raw.githubusercontent.com/eaudunord/Netlink/main/tunnel/netlink_config.ini", book) &&
+                 netlink_book_find(book.c_str(), number, host, host_size, port, secret, secret_size);
+    logf(found ? "netlink: %s is %s:%u" : "netlink: %s is not in the telephone book", number, host, port);
+    return found;
+}
+
 static void netlink_task(void *) {
+    uint32_t moved_ms = 0;
     phone.visit = phone_visit;
+    phone.book = phone_book;
     netlink_begin(phone);
     for (;;) {
         if (phone_settings) {  // at start, and when the page changed them: the call in course ends
@@ -400,10 +416,16 @@ static void netlink_task(void *) {
             size_t taken, in_n;
             phone_fpga = cart_net(phone.lines, nullptr, 0, taken, mcr, in, in_n);
             cart_give();
-            logf(phone_fpga ? "netlink: modem ready, answering on port %u" : "netlink: no modem in this SAROO (stock FPGA bitstream, or a module without net)", phone.port);
+            logf(phone_fpga ? "netlink: modem ready, answering on port %u" : "netlink: no modem in the FPGA (stock bitstream): a software one for homebrew, answering on port %u", phone.port);
         }
-        if (phone_fpga != 1 || WiFi.status() != WL_CONNECTED) delay(1000);
-        else delay(netlink_step(phone, millis()) ? 1 : 4);
+        if (phone_fpga < 0 || !cart_ready || WiFi.status() != WL_CONNECTED) {
+            delay(1000);
+            continue;
+        }
+        // The software modem costs the cable a dump a visit: unhurried until a game speaks to it.
+        bool moved = netlink_step(phone, millis());
+        if (moved) moved_ms = millis();
+        delay(moved ? 1 : phone_fpga || phone.modem.state != Modem::COMMAND || millis() - moved_ms < 2000 ? 4 : 100);
     }
 }
 
@@ -608,7 +630,7 @@ void setup() {
     web.begin();
     bridge.begin();
     xTaskCreate(bridge_task, "bridge", 8192, nullptr, 3, nullptr);
-    xTaskCreate(netlink_task, "netlink", 8192, nullptr, 3, nullptr);
+    xTaskCreate(netlink_task, "netlink", 12288, nullptr, 3, nullptr);  // room for a TLS handshake (the telephone book)
     ra_begin();
     games_begin();
     popup_begin();

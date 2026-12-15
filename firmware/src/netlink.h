@@ -5,6 +5,11 @@
 //
 // As in the emulators, the caller hears CONNECT when the TCP connection is up, which is before the other side
 // has answered its RING: what it sends until then is lost, as on a line that is still ringing.
+//
+// A number of the telephone book calls a game's server instead (homebrew: each game dials its own code). The
+// book and what a server wants to hear are the community tunnel's (eaudunord/Netlink, tunnel/netlink_config.ini
+// and netlink.py's bridge): "AUTH", a length, the book's word for that server; one byte 1 back, and from there
+// the bytes as they are.
 #pragma once
 #include <errno.h>
 #include <fcntl.h>
@@ -21,12 +26,17 @@ struct NetLink {
     // One visit to the UART (monitor_proto.h: cart_net). False: not now (the SAROO is busy or away).
     bool (*visit)(uint8_t lines, const uint8_t *out, size_t n, size_t &taken, uint8_t &mcr, uint8_t *in, size_t &in_n, void *ctx);
     void *ctx;
+    // Where a number of the telephone book leads, and its server's word ("" when it wants none). False: not there.
+    bool (*book)(const char *number, char *host, size_t host_size, uint16_t &port, char *secret, size_t secret_size) = nullptr;
     char peer[64] = "";    // who a number that says nothing by itself calls: "host" or "host:port"
     uint16_t port = 1337;  // where we answer
 
     Modem modem;
     int listener = -1, call = -1;
     bool connecting = false, failed = false;
+    char secret[64] = "";            // of the server being called
+    bool auth = false;               // said, its answer awaited
+    uint32_t up_ms = 0, hold_ms = 0; // a server's first words wait for the game to be listening
     uint8_t lines = MODEM_CTS | MODEM_DSR;
     uint8_t queue[2048];  // towards the Saturn
     size_t queued = 0;
@@ -35,7 +45,24 @@ struct NetLink {
 static void netlink_close(NetLink &n) {
     if (n.call >= 0) close(n.call);
     n.call = -1;
-    n.connecting = false;
+    n.connecting = n.auth = false;
+}
+
+// One number of the tunnel's book: "[server:199401]", then "host = ", "port = " and, for most, "shared_secret = ".
+static inline bool netlink_book_find(const char *ini, const char *number, char *host, size_t host_size, uint16_t &port, char *secret, size_t secret_size) {
+    char head[40], key[24], value[80];
+    snprintf(head, sizeof head, "[server:%s]", number);
+    const char *p = strstr(ini, head);
+    if (!p) return false;
+    host[0] = secret[0] = 0, port = 0;
+    for (p = strchr(p, '\n'); p && *++p != '['; p = strchr(p, '\n')) {
+        if (sscanf(p, " %23[a-z_] = %79[^\r\n]", key, value) != 2) continue;
+        for (size_t k = strlen(value); k && value[k - 1] == ' ';) value[--k] = 0;
+        if (!strcmp(key, "host")) snprintf(host, host_size, "%s", value);
+        if (!strcmp(key, "port")) port = atoi(value);
+        if (!strcmp(key, "shared_secret")) snprintf(secret, secret_size, "%s", value);
+    }
+    return host[0] && port;
 }
 
 static void netlink_socket_options(int s) {
@@ -44,12 +71,17 @@ static void netlink_socket_options(int s) {
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);  // a game's packets are a few bytes and want to go now
 }
 
-// "...*192,168,1,10*1337" says where by itself; anything else calls the peer of the settings.
+// "...*192,168,1,10*1337" says where by itself; a number of the book calls its server; anything else the peer of
+// the settings.
 static void netlink_dial(const char *number, void *ctx) {
     NetLink &n = *(NetLink *)ctx;
     char host[64], port_text[8];
     uint16_t port = 1337;
-    if (!modem_number_address(number, host, sizeof host, port)) {
+    n.secret[0] = 0;
+    n.hold_ms = 0;
+    if (!modem_number_address(number, host, sizeof host, port) && !(n.book && n.book(number, host, sizeof host, port, n.secret, sizeof n.secret))) {
+        n.secret[0] = 0;
+        port = 1337;
         snprintf(host, sizeof host, "%s", n.peer);
         if (char *colon = strrchr(host, ':')) {
             port = atoi(colon + 1);
@@ -142,9 +174,24 @@ static bool netlink_step(NetLink &n, uint32_t now_ms) {
             getsockopt(n.call, SOL_SOCKET, SO_ERROR, &error, &size);
             n.connecting = false;
             if (error) n.failed = true;
-            else modem_connected(n.modem);
+            else if (!n.secret[0]) modem_connected(n.modem);
+            else {
+                uint8_t hello[5 + sizeof n.secret] = {'A', 'U', 'T', 'H', (uint8_t)strlen(n.secret)};
+                memcpy(hello + 5, n.secret, hello[4]);
+                n.auth = send(n.call, hello, 5 + hello[4], 0) == 5 + hello[4];
+                n.failed = !n.auth;
+            }
         }
-    } else if (n.call >= 0 && n.queued < sizeof n.queue) {
+    } else if (n.call >= 0 && n.auth) {
+        uint8_t yes;
+        ssize_t got = recv(n.call, &yes, 1, 0);
+        if (got == 1 && yes == 1) {
+            // The game throws away what it has received as soon as it reads CONNECT (the modems' noise, on a real
+            // line, where the tunnel only calls the server after it): the server's first words wait for that.
+            n.auth = false, n.up_ms = now_ms, n.hold_ms = 500;
+            modem_connected(n.modem);
+        } else if (got >= 0 || (errno != EAGAIN && errno != EWOULDBLOCK)) n.failed = true;
+    } else if (n.call >= 0 && n.queued < sizeof n.queue && now_ms - n.up_ms >= n.hold_ms) {
         uint8_t data[256];
         size_t room = sizeof n.queue - n.queued;
         ssize_t got = recv(n.call, data, room < sizeof data ? room : sizeof data, 0);
