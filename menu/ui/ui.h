@@ -64,6 +64,8 @@ struct ui_state {
 	const unsigned char *qr; int qr_n;
 	struct ui_hint hints[4]; const char *status;  // the footer; status (when there is one) takes its place
 	const char *lang_name;    // the SAROO's language, in itself
+	const char *latest;       // the Link's newest release
+	int update;               // 1: a newer one is installed by itself, 2: latest is newer than version
 	// Google Drive: state as link_mail.h's DRIVE_*; code while one waits to be typed (the QR is the page's)
 	int game_known, game_exmem, game_cover; const char *game_name, *game_gid;  // UI_GAME: one game's options
 	int card_known, card[8];  // the card's settings (link_mail.h: SET_*); known: the Link has read them

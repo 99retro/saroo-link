@@ -13,6 +13,7 @@
 #include "cart.h"
 #include "drive.h"
 #include "files.h"
+#include "fwupdate.h"
 #include "games.h"
 #include "games_list.h"
 #include "qrcode.h"
@@ -121,9 +122,9 @@ static bool put_qr(uint32_t off, const String &text) {
 }
 
 static void put_state(bool force) {
-    static uint8_t last[0x80];
+    static uint8_t last[0x94];
     static String last_url = "-", last_user = "-";
-    uint8_t s[0x80] = {};
+    uint8_t s[0x94] = {};
     auto at = [&](uint32_t off) { return s + off - OFF(flags); };
     RaState ra = ra_state();
     bool wifi = WiFi.status() == WL_CONNECTED, ap = WiFi.getMode() & WIFI_AP;
@@ -139,6 +140,9 @@ static void put_state(bool force) {
     strlcpy((char *)at(OFF(ssid)), wifi ? WiFi.SSID().c_str() : "", 36);
     strlcpy((char *)at(OFF(ip)), ip.c_str(), 16);
     strlcpy((char *)at(OFF(ra_user)), ra.user.c_str(), 32);  // ponytail: no clock (the Link keeps no time yet)
+    UpdateView up = update_view();
+    strlcpy((char *)at(OFF(latest)), up.latest.c_str(), 16);
+    put32(at(OFF(update)), (up.automatic ? UPDATE_AUTO : 0) | (up.newer ? UPDATE_NEWER : 0));
     if (force || memcmp(s, last, sizeof s)) {
         if (wr(OFF(flags), s, sizeof s)) memcpy(last, s, sizeof s);
     }
@@ -486,6 +490,24 @@ static void handle(uint32_t seq, uint32_t req, uint32_t lang, const char *a, con
         bool ok = lang < 14 && config_set("lang_id", String(lang));  // language.c has 14
         logf("menu: lang_id %lu %s", (unsigned long)lang, ok ? "saved on the card" : "NOT saved");
         answer(seq, !ok, ok ? T("Language saved on the card.", "Idioma salvo no cartão.") : T("Could not save the language.", "Não deu pra salvar o idioma."));
+    } else if (req == REQ_UPDATE) {
+        String what = a;
+        UpdateView v = update_view();
+        if (what == "auto") {
+            update_automatic(!v.automatic);
+            answer(seq, 0, v.automatic ? T("Automatic updates off.", "Atualização automática desligada.") : T("Automatic updates on.", "Atualização automática ligada."));
+        } else if (what == "install" && v.newer) {
+            update_install();
+            answer(seq, 0, with(T("Installing %s: the Link restarts by itself.", "Instalando a %s: o Link reinicia sozinho."), v.latest.c_str()));
+        } else {
+            bool ok = update_look();  // up to 10 s
+            beat();
+            v = update_view();
+            if (!ok) answer(seq, 1, T("GitHub did not answer.", "O GitHub não respondeu."));
+            else if (v.newer) answer(seq, 2, with(T("%s is out. Press A to install it.", "Saiu a %s. Aperte A pra instalar."), v.latest.c_str()));
+            else answer(seq, 0, with(T("Up to date: %s is the newest.", "Atualizado: %s é a mais nova."), LINK_VERSION));
+        }
+        put_state(false);  // what the Link tab shows of it, now
     } else if (req == REQ_GAME) {
         answer(seq, 0, game_request(a, b));
     } else if (req == REQ_SET) {

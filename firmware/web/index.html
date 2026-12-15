@@ -454,6 +454,17 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
       <p class="note">MQTT: <span id="mqtt-now"></span></p>
     </section>
 
+    <section class="panel wide" id="fw">
+      <h2><i style="background-image:var(--px-system)"></i><span data-t="fw">Link firmware</span></h2>
+      <p id="fw-now"></p>
+      <div class="acts">
+        <form data-post="/update"><input type="hidden" name="action" value="check"><button class="btn"><i></i><span data-t="fw-check">Look for a new version</span></button></form>
+        <form data-post="/update" id="fw-install" hidden><input type="hidden" name="action" value="install"><button class="btn"><i class="c"></i><span data-t="fw-install">Install it</span></button></form>
+      </div>
+      <label class="check"><input type="checkbox" id="fw-auto"><span data-t="fw-auto"></span></label>
+      <p class="note" data-t="fw-note"></p>
+    </section>
+
     <section class="panel wide">
       <h2><i style="background-image:var(--px-cart)"></i>SAROO</h2>
       <div class="tv"><pre id="cart-info"></pre></div>
@@ -489,6 +500,13 @@ function status(s) {
   last = s;
   const link = s.link, ra = link.ra;
   $("where").textContent = (s.ap ? t("ap") : s.ssid + "  " + link.ip) + "  ·  v" + link.version;
+  const up = s.update;
+  $("fw").hidden = !up;
+  if (up) {
+    $("fw-now").textContent = "v" + up.version + (up.latest ? "  ·  " + t(up.newer ? "fw-newer" : "fw-same").replace("%s", up.latest) : "") + (up.state ? "  ·  " + up.state : "");
+    $("fw-install").hidden = !up.newer;
+    $("fw-auto").checked = up.auto;
+  }
   $("game").textContent = ra.tracking ? ra.game : t(link.cart ? "no-game" : "no-cart");
   $("ra-status").textContent = ra.status;
   $("meter").hidden = !ra.tracking || !ra.total;
@@ -1228,6 +1246,8 @@ document.querySelectorAll("form[data-post]").forEach(form => form.onsubmit = asy
     form.querySelectorAll("input[type=password]").forEach(i => i.value = "");
   } catch (e) { toast(t("lost")); }
 });
+
+$("fw-auto").onchange = event => fetch("/update", {method: "POST", body: new URLSearchParams({action: "auto", value: event.target.checked ? 1 : 0})}).catch(() => toast(t("lost")));
 
 words();
 poll();

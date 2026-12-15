@@ -16,15 +16,18 @@ typedef unsigned int uint32_t;
 #define MAIL_MAGIC 0x534C4D4Eu  // "SLMN": the menu is there
 
 // The menu asks (req_seq goes up by one per request), the Link answers (ack_seq = req_seq when done).
-enum { REQ_NONE, REQ_WIFI_SCAN, REQ_WIFI_JOIN, REQ_RA_LOGIN, REQ_RA_LOGOUT, REQ_SAVES, REQ_LANG, REQ_DRIVE, REQ_SET, REQ_GAME };  // req_arg: the SAROO's lang_id; REQ_DRIVE: req_text[0] connect|disconnect|sync
+enum { REQ_NONE, REQ_WIFI_SCAN, REQ_WIFI_JOIN, REQ_RA_LOGIN, REQ_RA_LOGOUT, REQ_SAVES, REQ_LANG, REQ_DRIVE, REQ_SET, REQ_GAME, REQ_UPDATE };  // req_arg: the SAROO's lang_id; REQ_DRIVE: req_text[0] connect|disconnect|sync
 // REQ_SET: req_text[0] one of SET_KEYS, req_text[1] its new value (a number)
 // REQ_GAME: req_text[0] the game's place in the SAROO's list (IMGINFO, decimal), req_text[1] "" (tell), "exmem=<0|1|2>", "cover=0"
 // (taken away) or "remove"; the answer in game
+// REQ_UPDATE (the Link's own firmware): req_text[0] "check" (ack_result 2: a newer one is out), "install", or "auto"
+// (by itself or not: the other way)
 // The Link asks (cmd_seq), the menu answers (cmd_done = cmd_seq).
 enum { CMD_NONE, CMD_LAUNCH };  // cmd_arg: the game's place in the SAROO's list (IMGINFO)
 // What the menu shows, for the Link to know what to keep fresh.
 enum { SCREEN_MENU, SCREEN_WIFI, SCREEN_RA, SCREEN_SAVES };
 enum { FLAG_WIFI = 1, FLAG_RA = 2, FLAG_AP = 4 };
+enum { UPDATE_AUTO = 1, UPDATE_NEWER = 2 };  // update: installs by itself; latest is newer than version
 enum { DRIVE_OFF, DRIVE_ASKING, DRIVE_CODE, DRIVE_ON, DRIVE_ERROR };  // drive.cpp's states
 // The card's settings on the Settings tab, as card[] holds them. music, background: 0 none on the card, 1 on, 2
 // put aside (the file renamed *.off, so the SAROO does not find it). link_theme: ui.h's theme, a key of saroocfg.txt
@@ -54,8 +57,9 @@ struct mail {
 	uint8_t pad1[0x200 - 0x1B8];
 	// 0x200 the Link's state
 	uint32_t flags, rssi, ra_points, ra_games, games_total;
-	char version[16], ssid[36], ip[16], clock[8], ra_user[32];
-	uint8_t pad2[0x400 - 0x280];
+	char version[16], ssid[36], ip[16], clock[8], ra_user[32], latest[16];  // latest: the newest release, "" if not known
+	uint32_t update;
+	uint8_t pad2[0x400 - 0x294];
 	// 0x400 networks found by the last scan
 	uint32_t nnets;
 	struct mail_net nets[MAIL_NETS];

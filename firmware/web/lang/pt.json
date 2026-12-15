@@ -182,4 +182,11 @@
 "new-folder": "Nova pasta",
 "old-module": "O módulo do SAROO no cartão é antigo: cria pastas depois que o novo iniciar (desligue e ligue o Saturn).",
 "turn-off": "Desligar",
-"turn-on": "Ligar" }
+"turn-on": "Ligar",
+"fw": "Firmware do Link",
+"fw-check": "Procurar versão nova",
+"fw-install": "Instalar",
+"fw-same": "atualizado (%s é a mais nova)",
+"fw-newer": "saiu a %s",
+"fw-auto": "Instalar versões novas sozinho",
+"fw-note": "As versões novas vêm das releases do projeto no GitHub. O Link procura uma vez por dia e nunca reinicia no meio de um jogo: espera o menu do SAROO. Este é o firmware do próprio Link (o ESP32); os arquivos do SAROO no cartão não são tocados." }

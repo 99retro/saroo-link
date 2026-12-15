@@ -233,6 +233,9 @@ static void fill_link(void)
 	st.ra_points = RD(ra_points);
 	st.ra_games = RD(ra_games);
 	st.games_total = RD(games_total);
+	mb->latest[15] = 0;
+	st.latest = mb->latest;
+	st.update = RD(update);
 }
 
 // Once a frame: the menu alive for the Link, the Link alive for the menu, its commands. Every half second: true
@@ -279,7 +282,7 @@ static int tick(void)
 		if (saved_theme != theme) set_theme(saved_theme);
 	}
 	u32 sum = alive + bars(st.rssi) * 7, *p = (u32 *)&mb->flags;
-	for (int i = 0; i < 0x80 / 4; i++)
+	for (int i = 0; i < 0x94 / 4; i++)
 		if (i != 1) sum = sum * 31 + p[i];  // all but the signal (it moves all the time; its bars count)
 	for (u32 *q = (u32 *)&mb->drive; q < (u32 *)(&mb->drive + 1); q++) sum = sum * 31 + *q;
 	for (int i = 0; i <= SETS; i++) sum = sum * 31 + (&mb->card_known)[i];
@@ -584,6 +587,8 @@ static void fill_tab(int tab)
 	int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : tab == TAB_SETTINGS ? SETS + 1 : 0;
 	if (st.cur >= n) st.cur = n ? n - 1 : 0;
 	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
+	if (tab == TAB_LINK) hint(0, H_A, 0, "Update", "Atualizar");
+	if (tab == TAB_LINK) hint(3, H_KEY, "X", "Auto", "Auto");
 	if (tab == TAB_WIFI) hint(0, H_A, 0, "Connect", "Conectar");
 	if (tab == TAB_RA && st.ra_user) hint(0, H_A, 0, "Sign out", "Sair");
 	else if (tab == TAB_RA) hint(0, H_A, 0, "Sign in", "Entrar");
@@ -592,7 +597,7 @@ static void fill_tab(int tab)
 	if (tab == TAB_SETTINGS) hint(0, H_A, 0, "Change", "Trocar");
 	if (tab == TAB_DRIVE && drive_on) hint(0, H_A, 0, "Sync now", "Sincronizar");
 	if (tab == TAB_DRIVE && drive_off) hint(0, H_A, 0, "Connect", "Conectar");
-	int first = tab == TAB_LINK || (tab == TAB_DRIVE && !drive_on && !drive_off) ? 0 : 1;
+	int first = tab == TAB_DRIVE && !drive_on && !drive_off ? 0 : 1;
 	hint(first, H_C, 0, "Back", "Voltar");
 	hint(first + 1, H_KEY, "L R", "Tab", "Aba");
 	if (tab == TAB_DRIVE && drive_on) hint(first + 2, H_KEY, "X", "Unlink", "Sair");
@@ -630,6 +635,10 @@ static void act(int tab)
 		ask(REQ_DRIVE, "sync", 0, T("Sending the saves to the Drive...", "Copiando os saves pro Drive..."));
 	} else if (tab == TAB_DRIVE && (st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR)) {
 		ask(REQ_DRIVE, "connect", 0, T("Asking Google for a code...", "Pedindo um código ao Google..."));
+	} else if (tab == TAB_LINK && (st.update & UPDATE_NEWER)) {
+		ask(REQ_UPDATE, "install", 0, T("Asking the Link...", "Perguntando ao Link..."));
+	} else if (tab == TAB_LINK) {
+		ask(REQ_UPDATE, "check", 0, T("Looking for a new version...", "Procurando versão nova..."));
 	}
 }
 
@@ -691,6 +700,7 @@ static void link_screens(void)
 			int changed = tick();
 			int whole = changed == 2 && apply();
 			if (texts) texts = 0, whole = changed = 1;
+			if (changed == 2 && tab == TAB_LINK && RD(ack_result) == 2) sure = 1;  // a newer firmware was found: the next A installs it
 			if ((save_lang() || save_theme()) && !changed) changed = 2;  // Settings' language goes to the card here, not only back in the SAROO's menus
 			if (changed) draw = whole ? 2 : tab == TAB_WIFI || tab == TAB_SAVES || tab == TAB_SETTINGS ? 1 : 2;
 			if (changed == 1 && draw == 1) fill_link(), ui_draw_header(&st);
@@ -713,7 +723,12 @@ static void link_screens(void)
 			ui_draw_rows(screen, &st);
 		} else if (BUTTON_DOWN(c, PAD_A)) {
 			if (tab == TAB_RA && st.ra_user && !sure) sure = 1, st.status = (char *)T("Press A again to sign out.", "Aperte A de novo pra sair da conta.");
+			else if (tab == TAB_LINK && (st.update & UPDATE_NEWER) && !sure && !pending)
+				sure = 1, snprintf(status, sizeof status, T("%s is out. Press A to install it.", "Saiu a %s. Aperte A pra instalar."), st.latest), st.status = status;
 			else act(tab), sure = 0;
+			draw = 2;
+		} else if (tab == TAB_LINK && BUTTON_DOWN(c, PAD_X) && !pending) {
+			ask(REQ_UPDATE, "auto", 0, T("Asking the Link...", "Perguntando ao Link..."));
 			draw = 2;
 		} else if (tab == TAB_SAVES && BUTTON_DOWN(c, PAD_X) && st.nsaves && !pending) {
 			static char which[4];

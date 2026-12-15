@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "cart.h"
+#include "fwupdate.h"
 #include "games.h"
 #include "games_list.h"
 #include "json.h"
@@ -103,10 +104,12 @@ static void scan() {
 
 static void games_task(void *) {
     for (;;) {
-        xSemaphoreTake(wake, portMAX_DELAY);
-        scanning = true;
-        scan();
-        scanning = false;
+        if (xSemaphoreTake(wake, pdMS_TO_TICKS(250))) {
+            scanning = true;
+            scan();
+            scanning = false;
+        }
+        update_turn();  // the Link's own updates, on this task's stack (fwupdate.h)
     }
 }
 

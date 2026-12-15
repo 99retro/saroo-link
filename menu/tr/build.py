@@ -99,13 +99,13 @@ def width(s, jersey, stock):
 
 # The room each text has on the 320-pixel screen (screens.c), by its English: what is not here has the footer's line.
 ROOM = {
-    74: "Status|Network|Address|Signal|Clock|Account|Points|Games|Last copy|Saves|Copies|Now|Disc",  # line(): the value starts at 96
+    74: "Status|Network|Address|Signal|Updates|Account|Points|Games|Last copy|Saves|Copies|Now|Disc",  # line(): the value starts at 96
     190: "Unlocks show over the game,|on the TV.|Scan to sign in on the|Link's page, from a phone.|Or press A and type here."
          "|On a phone, open|and type this code:|Waiting for Google...|A copy goes up by itself|when a game starts."
          "|Your saves, copied by|themselves to your Drive.|Scan to link the account"
          "|on the Link's page.|Or press A: a code here.|Something went wrong.",  # beside a QR
     126: "open on a phone|your profile|sign in by phone|scan to open|open the folder|link by phone",  # under a QR
-    112: "connected|not answering|signed out|%d of %d|%d in the copy|%s in the Drive|sending|listing|restoring",  # line()'s value
+    112: "%s is out|by hand|connected|not answering|signed out|%d of %d|%d in the copy|%s in the Drive|sending|listing|restoring",  # line()'s value
     150: "Language|Theme|Game order|Menu music|Menu picture|Firmware updates|Remove from the card|Cover|Expansion RAM|no achievements",
     130: "as on the card|A to Z|Z to A|none on the card|on|off|automatic|none|on the card|options",
     200: "Wi-Fi networks|Saves on the card|Settings|Searching...|No saves on the card yet.",
@@ -120,14 +120,14 @@ TABS = ["Link", "Wi-Fi", "Trophies", "Saves", "Drive", "Settings"]  # tabs(): 8 
 FOOTERS = [("Enter", "START:Link"), ("Play", "Back", "L R:Page", "X:Options"), ("Open", "Back", "START:Link"),
            ("Type", "Delete", "Back", "START:OK"), ("Connect", "Back", "L R:Tab"), ("Sign out", "Back", "L R:Tab"),
            ("Sign in", "Back", "L R:Tab"), ("Back up", "Back", "L R:Tab", "X:Delete"), ("Change", "Back", "L R:Tab"),
-           ("Sync now", "Back", "L R:Tab", "X:Unlink")]
+           ("Sync now", "Back", "L R:Tab", "X:Unlink"), ("Update", "Back", "L R:Tab", "X:Auto")]
 
 
 def fits(texts, key_of, jersey, stock):
     """What does not fit the screen, as lines of text."""
     said = []
     by_en = {en: t for (en, _), t in texts.items()}
-    w = lambda t: width(re.sub(r"%[ds]", "00", t), jersey, stock)[0]
+    w = lambda t: width(re.sub(r"%d", "00", t).replace("%s", "0.10.0"), jersey, stock)[0]  # %s: a version, mostly
     room = {en: px for px, names in ROOM.items() for en in names.split("|")}
     assert not set(room) - set(by_en), set(room) - set(by_en)
     for pair, t in texts.items():
@@ -218,6 +218,8 @@ def main():
                 errors += [f"{code}.json: {x}" for x in fits(texts, key_of, jersey, stock)]
         if not e:
             tables[lang] = table(lang, texts)
+    for i, name in enumerate(("English", "Portuguese") if stock else ()):  # the two the code holds
+        errors += [f"{name}: {x}" for x in fits({p: p[i] for p in all_pairs}, key_of, jersey, stock)]
     if errors:
         sys.exit("\n".join(errors))
     (ROOT / "menu/build/tr").mkdir(parents=True, exist_ok=True)

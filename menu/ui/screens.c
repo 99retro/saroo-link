@@ -145,7 +145,9 @@ static void link_screen(const struct ui_state *st)
 {
 	tabs(0);
 	panel(TAB_Y, TAB_H, S_CART, "SAROO Link", st->version);
-	char sig[24];
+	char sig[24], up[64];
+	const char *u = st->update & 1 ? T("automatic", "automática") : T("by hand", "manual");
+	if (st->update & 2) snprintf(up, sizeof up, T("%s is out", "%s disponível"), st->latest ? st->latest : ""), u = up;
 	snprintf(sig, sizeof sig, "%d dBm", st->rssi);
 	int y = TAB_Y + 30;
 	line(y, T("Status", "Estado"), st->link ? T("connected", "conectado") : T("not answering", "sem resposta"), st->link ? P_A : P_BAD); y += ROW + 3;
@@ -156,7 +158,7 @@ static void link_screen(const struct ui_state *st)
 		ui_sprite(st->rssi > -60 ? S_BARS4 : st->rssi > -70 ? S_BARS3 : S_BARS2, 96 + ui_text_w(sig) + 6, y + 4);
 	} else line(y, T("Signal", "Sinal"), "-", P_PALE);
 	y += ROW + 3;
-	line(y, T("Clock", "Relógio"), st->clock ? st->clock : "-", P_PALE); y += ROW + 3;
+	line(y, T("Updates", "Atualiz."), u, st->update & 2 ? P_GOLD : P_PALE); y += ROW + 3;
 	line(y, T("Account", "Conta"), st->ra_user ? st->ra_user : T("signed out", "sem login"), st->ra_user ? P_GOLD : P_K0);
 	qr(st, T("open on a phone", "abra no celular"));
 }

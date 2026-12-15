@@ -182,4 +182,11 @@
 "new-folder": "New folder",
 "old-module": "The SAROO's module on the card is older: it makes folders once the new one starts (switch the Saturn off and on).",
 "turn-off": "Switch off",
-"turn-on": "Switch on" }
+"turn-on": "Switch on",
+"fw": "Link firmware",
+"fw-check": "Look for a new version",
+"fw-install": "Install it",
+"fw-same": "up to date (%s is the newest)",
+"fw-newer": "%s is out",
+"fw-auto": "Install new versions by itself",
+"fw-note": "New versions come from the project's releases on GitHub. The Link looks once a day and never restarts in the middle of a game: it waits for the SAROO's menu. This is the Link's own firmware (the ESP32); the SAROO's files on the card are not touched." }

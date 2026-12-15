@@ -58,6 +58,12 @@ Each line says how far it was checked.
 - **The cartridge over the network**: the module's monitor on TCP 9039 for the project's tools
   (`SAROO_PORT=socket://saroolink.local:9039 tools/saroo.py info`).
 - **Updates over Wi-Fi** (`pio run -e ota -t upload`), about 50 s each.
+- **New versions from the releases on GitHub**: the Link looks at this project's newest release once a day (or when
+  asked: A on the menu's Link tab, or the page's "Link firmware" block), downloads its `-ota.bin` and writes it to
+  its other program slot. It restarts into it only with no game running. Off by default, switched on the page or with
+  X on the Link tab. Only the ESP32's firmware: the module and the menu on the card stay a manual install, and the
+  SAROO's own firmware is never touched (the module only accepts 0.9, and its updates rewrite the FPGA and the boot
+  loader). Tested: the look and a whole download against GitHub, and an install from a local server.
 - **NetLink, not playable**: the modem's 16550 UART as an FPGA block (`fpga/`), the module's `net` command, the AT
   modem and the line over TCP (`firmware/src/modem.h`, `netlink.h`). Two simulated Saturns call each other through
   that code, and it talks to the Kronos emulator's NetLink both ways. It only runs after a new bitstream is written to
@@ -79,6 +85,7 @@ with its achievements and the last unlock, the games on the card, the account, s
 | `GET /api/saves`, `/api/saves/bup`, `POST /api/saves/upload`, `/delete`, `/restore` | saves |
 | `GET /api/ls`, `ANY /card/*`, `GET`/`PUT /api/config` | the card's files and `saroocfg.txt` |
 | `POST /wifi`, `/mqtt`, `/netlink`, `/saves` | settings |
+| `GET /api/update`, `POST /update` | the Link's firmware: `action=check`, `install` (`url=` for a file elsewhere), `auto&value=1`, `try` (downloads, installs nothing) |
 
 The page has no password and HTTP is not encrypted: keep it on a network you trust.
 
@@ -112,6 +119,7 @@ make -C ss-agent                # agent, pop-up and remote control + their self-
 uv run --with pyserial tools/saroo.py                  # the monitor's commands
 uv run --with pyserial tools/ra.py test                # RetroAchievements client self-test
 c++ -std=c++17 -o tools/ra/build/netlink_test tools/netlink_test.cpp && tools/ra/build/netlink_test   # NetLink
+c++ -std=c++17 -o tools/ra/build/fwupdate_test tools/fwupdate_test.cpp && tools/ra/build/fwupdate_test   # release versions
 ```
 
 ### The SAROO's SD card

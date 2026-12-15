@@ -157,7 +157,7 @@ int main(int argc, char **argv)
 			struct ui_hint h[4] = {{H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
 			memcpy(st.hints, h, sizeof st.hints);
 		} else if (s == UI_LINK) {
-			struct ui_hint h[4] = {{H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
+			struct ui_hint h[4] = {{H_A, 0, T("Update", "Atualizar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}, {H_KEY, "X", "Auto"}};
 			memcpy(st.hints, h, sizeof st.hints);
 		} else if (s == UI_WIFI || s == UI_RA) {
 			struct ui_hint h[4] = {{H_A, 0, s == UI_WIFI ? T("Connect", "Conectar") : T("Sign out", "Sair")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
@@ -176,6 +176,21 @@ int main(int argc, char **argv)
 			ui_draw(s, &st);
 			snprintf(path, sizeof path, "%s/9-game-cover.png", dir);
 			png(path);
+		}
+		if (s == UI_LINK) {  // and with a newer firmware out, and on automatic
+			char out[160];
+			snprintf(out, sizeof out, T("%s is out. Press A to install it.", "Saiu a %s. Aperte A pra instalar."), "0.3.0");
+			st.latest = "0.3.0", st.update = 2, st.status = out;
+			memset(fb, 0, sizeof fb);
+			ui_draw(s, &st);
+			snprintf(path, sizeof path, "%s/2-link-newer.png", dir);
+			png(path);
+			st.update = 1, st.status = 0;
+			memset(fb, 0, sizeof fb);
+			ui_draw(s, &st);
+			snprintf(path, sizeof path, "%s/2-link-auto.png", dir);
+			png(path);
+			st.update = 0;
 		}
 		if (s == UI_SETTINGS) {  // and with a row of the card's chosen
 			st.cur = 2;

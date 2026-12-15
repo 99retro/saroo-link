@@ -37,6 +37,7 @@
 #include "saturn.h"
 #include "p2_page.h"
 #include "menu_link.h"
+#include "fwupdate.h"
 #include "ra.h"
 #include "saves.h"
 #include "ui.h"
@@ -473,7 +474,7 @@ static void api_status() {
     String log = logbuf;
     xSemaphoreGive(log_lock);
     web.send(200, "application/json", "{\"link\":" + link_state() + ",\"ssid\":" + json(WiFi.SSID()) + ",\"ap\":" + json((bool)setup_ap) + ",\"saves\":" + json(saves_note) +
-                                          ",\"mqtt\":" + json(mqtt_status()) + ",\"mqtt_host\":" + json(mqtt_host()) + ",\"files\":" + json((bool)cart_files_ok()) + ",\"uptime\":" + String(millis() / 1000) + ",\"usb\":" + usb_json() + ",\"netlink\":" + netlink_json() + ",\"cart_info\":" + json(cart_info) + ",\"log\":" + json(log) + "}");
+                                          ",\"mqtt\":" + json(mqtt_status()) + ",\"mqtt_host\":" + json(mqtt_host()) + ",\"files\":" + json((bool)cart_files_ok()) + ",\"uptime\":" + String(millis() / 1000) + ",\"update\":" + update_json() + ",\"usb\":" + usb_json() + ",\"netlink\":" + netlink_json() + ",\"cart_info\":" + json(cart_info) + ",\"log\":" + json(log) + "}");
 }
 
 static void api_games() { web.send(200, "application/json", games_json()); }
@@ -638,6 +639,7 @@ void setup() {
     files_begin(web);
     covers_begin(web);
     menu_link_web(web);
+    update_web(web);
     web.begin();
     bridge.begin();
     xTaskCreate(bridge_task, "bridge", 8192, nullptr, 3, nullptr);
@@ -646,6 +648,7 @@ void setup() {
     games_begin();
     popup_begin();
     saturn_begin();
+    update_begin();
     menu_link_begin();
     char id[7];
     snprintf(id, sizeof id, "%06llx", ESP.getEfuseMac() >> 24);
