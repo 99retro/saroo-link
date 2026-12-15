@@ -48,11 +48,20 @@ Each line says how far it was checked.
   test card: 35 folders, 23 games known, 19 with achievements.
 - **Saves**: `SS_SAVE.BIN` (every game's internal saves) copied when the SAROO shows up, current + previous, both
   downloadable; import/export of single `.BUP` saves, patched into the file in place and only in the SAROO's menu.
-  Google Drive (narrowest permission, only the files the Link made): tested on a computer, nobody signed in on the
-  board yet.
+  Google Drive (narrowest permission, only the files the Link made).
 - **The card's files and settings** from the browser: list, upload, download, delete (the SAROO's own files are
   refused), `saroocfg.txt`, the menu's background and music. Checked on the real card through the board.
-- **The Link's address on the TV**, on the bottom line of the SAROO's menu.
+- **The Link's own menu on the Saturn** (`menu/`): the SAROO's menu with a new look and six screens of the Link in
+  it, with the pad. Wi-Fi (pick a network, type its password), RetroAchievements (sign in by QR or on the TV), the
+  saves on the card (back up, delete), Google Drive, settings (language, themes, the order of the games, the menu's
+  music and picture), the Link's state and its firmware update. A game's options and cover from the list. Its texts
+  in the SAROO's 14 languages (12 of them translated by a machine, nobody native read them). Built from the SAROO's
+  source fetched at build time and patched; no binary of it is published. **In use on the test console since
+  15/12/2026.** Without it the stock menu works as before, with the Link's address on its bottom line.
+- **Google Drive on the board**: an account linked, copies going up by themselves (15/12/2026).
+- **A modem for homebrew, without touching the FPGA** (`firmware/src/softuart.h`, `homebrew/coup.sh`): the NetLink's
+  UART as memory the Link serves, for games built to use it. **Coup dialled its server from the console and reached
+  the lobby (15/12/2026).** Retail NetLink games do not work this way.
 - **MQTT** with Home Assistant discovery (`saroolink/state`, `/unlock`, `/set/tv`, `/set/restart`; 14 entities).
   The messages are checked on a computer (`tools/mqtt_test.py`); not seen against a broker yet.
 - **The cartridge over the network**: the module's monitor on TCP 9039 for the project's tools
@@ -63,7 +72,8 @@ Each line says how far it was checked.
   its other program slot. It restarts into it only with no game running. Off by default, switched on the page or with
   X on the Link tab. Only the ESP32's firmware: the module and the menu on the card stay a manual install, and the
   SAROO's own firmware is never touched (the module only accepts 0.9, and its updates rewrite the FPGA and the boot
-  loader). Tested: the look and a whole download against GitHub, and an install from a local server.
+  loader). Tested: the look and a whole download against GitHub, an install from a local server, and the look
+  from the TV.
 - **NetLink, not playable**: the modem's 16550 UART as an FPGA block (`fpga/`), the module's `net` command, the AT
   modem and the line over TCP (`firmware/src/modem.h`, `netlink.h`). Two simulated Saturns call each other through
   that code, and it talks to the Kronos emulator's NetLink both ways. It only runs after a new bitstream is written to
@@ -138,6 +148,10 @@ A broken `mculink.bin` takes the USB port down and then only a card reader helps
 risk, go through RAM: `fw-usbtest` running → `saroo.py wdt` → `saroo.py chain mcuapp.orig.bin`; the watchdog boots
 the card's SAROO again after 32 s without talk.
 
+**The Link's menu (optional):** `make -C menu` (needs git and Docker; it fetches the SAROO's menu source at the
+revision of firmware 0.9 and patches it) leaves `menu/build/ssfirm.bin`. Keep the card's `/SAROO/ssfirm.bin` as
+`/SAROO/ssfirm_v09.bin` and copy the new one in its place; it loads at the next power-on. Undo: the original back.
+
 Diagnostic crumbs at `0x3800B000` (survive a reset): `[0]` hook (1 entered, 2 called the module, 3 returned),
 `[1]` the module's `f_open` (0 = found), `[2]` module (3 = USB up, 4 = thread created), `[3]` USB interrupts served.
 
@@ -170,6 +184,8 @@ computer, `screen /dev/cu.usbmodem<…> 115200` → `*** SAROO USB OK ***`. The 
 ## Limits
 
 - **SAROO firmware 0.9 only**: another version needs a new module.
+- **The Link's menu is built, not downloaded**: the SAROO's source has no licence, so no binary made from it is in the
+  releases.
 - **Softcore only**: the console cannot be held to hardcore rules from outside, and the Link sees most frames, not all.
 - **Games that take the interrupts** and never go through the BIOS's dispatcher will not call the agent: they play,
   without achievements or pop-ups. Which games do that is not known yet.
