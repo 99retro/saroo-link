@@ -16,11 +16,11 @@ import dev_card  # noqa: E402
 
 RA = {"status": "NiGHTS into Dreams...: 12/48 achievements", "user": "someone", "game": "NiGHTS into Dreams...", "tracking": True, "presence": "Stage 3, Mystic Forest, 2nd lap", "unlocked": 12,
       "total": 48, "points": 95, "unlock": {"event_type": "unlocked", "title": "Sweet Dreams", "description": "Clear Spring Valley", "points": 5, "game": "NiGHTS into Dreams..."}}
-STATUS = {"clock": {"offset": -180, "now": "2026-12-15 17:40"}, "update": {"version": "0.3.0", "latest": "0.3.1", "newer": True, "auto": False, "state": ""}, "link": {"version": "0.3.0", "cart": True, "ip": "192.168.1.50", "rssi": -58, "memory": 180, "tv": "SAROO Link  http://192.168.1.50", "ra": RA},
+STATUS = {"clock": {"offset": -180, "now": "2026-12-15 17:40"}, "update": {"version": "0.3.1", "latest": "0.3.2", "newer": True, "auto": False, "state": ""}, "link": {"version": "0.3.1", "cart": True, "ip": "192.168.1.50", "rssi": -58, "memory": 180, "tv": "SAROO Link  http://192.168.1.50", "ra": RA},
           "ssid": "home", "ap": False, "saves": "327680 bytes copied", "mqtt": "192.168.1.2:1883 connected", "mqtt_host": "192.168.1.2",
           "netlink": {"fpga": False, "state": "idle", "peer": "", "port": 1337},
           "cart_info": "FPGA  : 5253 1205\nlink  : stock v0.9 + module\nagent : in place (1), games started 1, snapshots 5121",
-          "log": "SAROO Link 0.3.0\nwifi: home 192.168.1.50\ncart: SAROO connected\nsaves: 327680 bytes copied\nra: logged in as someone\n"}
+          "log": "SAROO Link 0.3.1\nwifi: home 192.168.1.50\ncart: SAROO connected\nsaves: 327680 bytes copied\nra: logged in as someone\n"}
 GAMES = {"scanning": False, "games": [{"name": "NiGHTS Into Dreams", "product": "MK-81020", "id": 14527, "set": True, "gid": "MK-81020  V1.000"}, {"name": "Guardian Heroes", "product": "MK-81035", "id": 14513, "set": True, "gid": "MK-81035  V1.000"},
                                         {"name": "Radiant Silvergun", "product": "T-32902G", "id": 0, "set": False, "gid": "T-32902G  V1.004"}, {"name": "Sonic R", "product": "MK-81800", "id": 14549, "set": True, "gid": "MK-81800  V1.001"},
                                         {"name": "The King of Fighters '95", "product": "", "id": 0, "set": False, "gid": ""}]}
