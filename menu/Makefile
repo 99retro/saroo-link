@@ -2,7 +2,8 @@
 # patched (patches/link-menu.patch), with src/ and ui/ built in. Nothing of the SAROO's code is kept in this repo.
 # Needs git and docker (menu/Dockerfile: gcc 13.2 for the SH-2, no C library).
 #   make                build/ssfirm.bin, for /SAROO/ssfirm.bin on the card
-#   make preview        build/preview/*.png: the screens, drawn on this computer by the same code
+#   make preview        build/preview/<lang>/*.png: the screens, drawn on this computer by the same code
+#   make texts          the texts in the other languages, from tr/*.json
 #   SAROO_GIT=~/Github/SAROO make    fetch from a local clone instead of GitHub
 SAROO_REV = c31bf6192eff59533d7268dfdf6c791f11a1f7c9
 SAROO_GIT ?= https://github.com/tpunix/SAROO
@@ -45,12 +46,20 @@ build/ssfirm.bin: $(SRC)/.patched $(OURS) build/agent_blob.h build/control_blob.
 	python3 check.py $(SRC)/ssfirm.elf $(SRC)/ssfirm.bin
 	cp $(SRC)/ssfirm.bin $@
 
+# The Link's texts in the SAROO's other languages (tr/*.json): ../firmware/src/menu_tr.h, which the Link sends to the
+# menu, and build/tr/ for the preview. After a text of the menu changes. Checks that each fits the screen, which
+# needs the SAROO's fonts: after make.
+texts:
+	python3 tr/build.py
+
+# make preview LANGS="2 5": the screens in those languages (the SAROO's lang_id), each in build/preview/<id>/
+LANGS ?= 2
 preview: ui/preview.c ui/ui.c ui/screens.c ui/ui.h ui/art.h
 	mkdir -p build/preview
 	cc -O2 -Wall -o build/preview/run ui/preview.c ui/ui.c ui/screens.c -lz
-	build/preview/run build/preview
+	for l in $(LANGS); do mkdir -p build/preview/$$l && build/preview/run build/preview/$$l $$l || exit 1; done
 
 clean:
 	rm -rf build
 
-.PHONY: all image preview clean
+.PHONY: all image texts preview clean

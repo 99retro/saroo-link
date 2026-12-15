@@ -103,17 +103,21 @@ def palette(sprites):
     return colours
 
 
-def font(path, grid, top, bottom):
+EXTRA = "ĄąĆćĘęŁłŃńŚśŹźŻżĂăȘșȚț"  # the letters of Polish and of Romanian that Latin-1 has not
+
+
+def font(path, grid, top, bottom, extra=""):
     """A pixel font at its own size, read from its outlines: every glyph is drawn on a grid of `grid` font units,
     so each pixel is in or out at its middle (nonzero winding). Rows from `top` down to `bottom` (pixels above the
-    baseline, negative below). Latin-1; one u32 per row, bit 31 = left; and each glyph's advance."""
+    baseline, negative below). Latin-1, then the letters of `extra`; one u32 per row, bit 31 = left; and each glyph's
+    advance."""
     from fontTools.ttLib import TTFont
     from fontTools.pens.recordingPen import RecordingPen
     f = TTFont(path)
     f.flavor = None
     gs, cmap = f.getGlyphSet(), f.getBestCmap()
     glyphs, widths = [], []
-    for code in range(0x20, 0x100):
+    for code in list(range(0x20, 0x100)) + [ord(c) for c in extra]:
         name = cmap.get(code) if (code < 0x7f or code >= 0xa0) else None
         name = name or cmap[ord("?")]
         pen = RecordingPen()
@@ -192,11 +196,14 @@ def main():
     out.append("};")
     out.append("")
     path = os.path.join(HERE, "fonts", "Jersey10-Regular.ttf")
-    height, ascent, glyphs, widths = font(path, 75, 14, -4)
+    height, ascent, glyphs, widths = font(path, 75, 14, -4, EXTRA)
+    n = 224 + len(EXTRA)
     assert max(widths) <= 16 and all(not (r & 0xffff) for g in glyphs for r in g)
     out.append("#define FONT_H %d" % height)
-    out.append("static const unsigned char font_w[224] = {%s};" % ",".join(map(str, widths)))
-    out.append("static const unsigned short font_rows[224][FONT_H] = {  // Jersey 10, Latin-1, bit 15 = left")
+    out.append("#define FONT_EXTRA %d  // letters past Latin-1, after its 224: Polish's and Romanian's" % len(EXTRA))
+    out.append("static const unsigned short font_extra[FONT_EXTRA] = {%s};" % ",".join("0x%x" % ord(c) for c in EXTRA))
+    out.append("static const unsigned char font_w[%d] = {%s};" % (n, ",".join(map(str, widths))))
+    out.append("static const unsigned short font_rows[%d][FONT_H] = {  // Jersey 10, Latin-1 and font_extra, bit 15 = left" % n)
     out += ["\t{%s}," % ",".join("0x%x" % (r >> 16) for r in g) for g in glyphs]
     out.append("};")
     open(os.path.join(HERE, "art.h"), "w").write("\n".join(out) + "\n")

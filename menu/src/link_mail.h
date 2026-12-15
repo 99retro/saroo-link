@@ -31,7 +31,7 @@ enum { DRIVE_OFF, DRIVE_ASKING, DRIVE_CODE, DRIVE_ON, DRIVE_ERROR };  // drive.c
 // that the SAROO itself does not know.
 #define SET_KEYS {"sort_mode", "auto_update", "music", "background", "link_theme"}
 enum { SET_SORT, SET_UPDATE, SET_MUSIC, SET_BACKGROUND, SET_THEME, SETS };
-enum { MAIL_NETS = 8, MAIL_SAVES = 8, MAIL_GAMES = 2048, MAIL_QR = 2044 };
+enum { MAIL_NETS = 8, MAIL_SAVES = 8, MAIL_GAMES = 2048, MAIL_QR = 2044, MAIL_TR = 0x4000 };
 
 struct mail_net { char ssid[33]; uint8_t level, lock, pad; };              // level 0..4
 struct mail_save { char name[12], when[12]; uint32_t blocks; };
@@ -46,12 +46,12 @@ struct mail {
 	// 0x000 the menu's
 	uint32_t magic, frames, screen, req_seq, req, req_arg;
 	char req_text[2][64];
-	uint32_t cmd_done;
-	uint8_t pad0[0x100 - 0x9C];
+	uint32_t cmd_done, lang;  // lang: the SAROO's lang_id on the TV now (the Link sends that language's texts)
+	uint8_t pad0[0x100 - 0xA0];
 	// 0x100 the Link's
 	uint32_t beat, ack_seq, ack_result, cmd_seq, cmd, cmd_arg;
-	char ack_text[64];
-	uint8_t pad1[0x200 - 0x158];
+	char ack_text[160];
+	uint8_t pad1[0x200 - 0x1B8];
 	// 0x200 the Link's state
 	uint32_t flags, rssi, ra_points, ra_games, games_total;
 	char version[16], ssid[36], ip[16], clock[8], ra_user[32];
@@ -77,6 +77,9 @@ struct mail {
 	uint8_t pad6[0x3480 - 0x3404 - 4 * SETS];
 	// 0x3480 the game of REQ_GAME
 	struct mail_game game;
+	uint8_t pad7[0x4000 - 0x3480 - sizeof(struct mail_game)];
+	// 0x4000 the Link's own texts in the language of lang (ui.h: ui_tr), when it is not English or Portuguese
+	uint8_t tr[MAIL_TR];
 };
 
 #define MAIL_OFF(field) ((uint32_t)__builtin_offsetof(struct mail, field))
@@ -94,3 +97,5 @@ _Static_assert(__builtin_offsetof(struct mail, drive) == 0x2A00, "mail layout");
 _Static_assert(__builtin_offsetof(struct mail, drive_qr) == 0x2C00, "mail layout");
 _Static_assert(__builtin_offsetof(struct mail, card_known) == 0x3400, "mail layout");
 _Static_assert(__builtin_offsetof(struct mail, game) == 0x3480, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, tr) == 0x4000, "mail layout");
+_Static_assert(__builtin_offsetof(struct mail, lang) == 0x9C, "mail layout");

@@ -15,6 +15,6 @@ String drive_json();
 // The same for the TV's menu (menu_link.cpp): state as drive_json's names, in their order (link_mail.h DRIVE_*).
 struct DriveView {
     int state, copies;
-    String code, account, last, busy, error;
+    String code, account, last, busy, error, folder;  // folder: its id in the Drive, once linked and found
 };
 DriveView drive_view();

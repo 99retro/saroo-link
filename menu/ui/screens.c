@@ -3,8 +3,8 @@
 #include "ui.h"
 #include <stdio.h>
 
-static int lang;
-#define T(en, pt) (lang ? (pt) : (en))
+#define T(en, pt) ((char *)ui_tr(en, pt))  // the SAROO's snprintf takes its text without const
+#define TR2(en, pt) {en, pt}  // a text in a table: English, Portuguese (menu/tr/build.py reads these and T)
 
 #define PANEL_Y 44
 #define PANEL_H 166
@@ -112,11 +112,10 @@ static void game_info(const struct ui_state *st)
 // The Link's screens share a row of tabs: L and R go from one to the next.
 static void tabs(int on)
 {
-	static const char *const en[] = {"Link", "Wi-Fi", "Trophies", "Saves", "Drive", "Settings"};
-	static const char *const pt[] = {"Link", "Wi-Fi", "Conquistas", "Saves", "Drive", "Ajustes"};
+	static const char *const name[6][2] = {TR2("Link", "Link"), TR2("Wi-Fi", "Wi-Fi"), TR2("Trophies", "Conquistas"), TR2("Saves", "Saves"), TR2("Drive", "Drive"), TR2("Settings", "Ajustes")};
 	int x = 8;
 	for (int i = 0; i < 6; i++) {
-		const char *t = lang ? pt[i] : en[i];
+		const char *t = ui_tr(name[i][0], name[i][1]);
 		int w = ui_text_w(t) + 8;
 		ui_key(x, PANEL_Y - 2, w, 17, i == on);
 		ui_text(x + 7, PANEL_Y - 2, t, i == on ? P_GOLD : P_PALE);
@@ -190,7 +189,7 @@ const char *const ui_keys[2][4] = {{"1234567890", "qwertyuiop", "asdfghjkl@", "z
 static void keyboard_rows(const struct ui_state *st)
 {
 	static const int spec_w[] = {64, 92, 64, 40};
-	static const char *const en[] = {"Shift", "Space", "Delete", "OK"}, *const pt[] = {"Maiúsc.", "Espaço", "Apagar", "OK"};
+	static const char *const name[4][2] = {TR2("Shift", "Maiúsc."), TR2("Space", "Espaço"), TR2("Delete", "Apagar"), TR2("OK", "OK")};
 	ui_frame(14, PANEL_Y + 28, 292, 20, P_FIELD, P_BLACK, P_K1, 1);
 	int x = ui_text_fit(20, PANEL_Y + 30, st->field, P_PALE, 270);
 	ui_rect(x + 1, PANEL_Y + 33, 2, 12, P_GOLD);  // the cursor
@@ -204,7 +203,7 @@ static void keyboard_rows(const struct ui_state *st)
 	int kx = 24, ky = PANEL_Y + 54 + 4 * 22;
 	for (int i = 0; i < 4; i++) {
 		int on = st->key_row == 4 && st->key_col == i;
-		const char *t = lang ? pt[i] : en[i];
+		const char *t = ui_tr(name[i][0], name[i][1]);
 		ui_key(kx, ky, spec_w[i], 20, on || (i == 0 && st->shift));
 		ui_text(kx + spec_w[i] / 2 - ui_text_w(t) / 2, ky + 1, t, on ? P_GOLD : i == 3 ? P_A : P_PALE);
 		kx += spec_w[i] + 6;
@@ -239,7 +238,7 @@ static void saves_rows(const struct ui_state *st)
 	if (!st->nsaves) ui_text(24, TAB_Y + 32, T("No saves on the card yet.", "Nenhum save no cartão ainda."), P_K0);
 	for (int i = 0; i < st->nsaves; i++) {
 		int y = TAB_Y + 30 + i * ROW;
-		char b[16];
+		char b[48];
 		if (i == st->cur) row_sel(14, y, 292);
 		ui_text_fit(28, y, st->saves[i].name, i == st->cur ? P_GOLD : P_PALE, 118);
 		snprintf(b, sizeof b, "%d %s", st->saves[i].blocks, st->saves[i].blocks == 1 ? T("block", "bloco") : T("blocks", "blocos"));
@@ -261,23 +260,25 @@ static void saves_screen(const struct ui_state *st)
 // Settings: one row per setting, < value > on the right; Language counts at once, the rest from the next power-on.
 static void settings_rows(const struct ui_state *st)
 {
-	static const char *const en[] = {"Language", "Theme", "Game order", "Menu music", "Menu picture", "Firmware updates"};
-	static const char *const pt[] = {"Idioma", "Tema", "Ordem dos jogos", "Música do menu", "Fundo do menu", "Atualização"};
+	static const char *const name[6][2] = {TR2("Language", "Idioma"), TR2("Theme", "Tema"), TR2("Game order", "Ordem dos jogos"),
+	                                       TR2("Menu music", "Música do menu"), TR2("Menu picture", "Fundo do menu"), TR2("Firmware updates", "Atualização")};
 	const char *v[6] = {st->lang_name, st->theme_name ? st->theme_name : "Saturn", "-", "-", "-", "-"};
 	if (st->card_known) {
-		static const char *const order[2][3] = {{"as on the card", "A to Z", "Z to A"}, {"como no cartão", "A a Z", "Z a A"}};
-		static const char *const file[2][3] = {{"none on the card", "on", "off"}, {"nenhuma no cartão", "ligada", "desligada"}};
-		static const char *const pic[2][3] = {{"none on the card", "on", "off"}, {"nenhum no cartão", "ligado", "desligado"}};
-		v[2] = order[lang][st->card[0] > 2 ? 2 : st->card[0]];
-		v[3] = file[lang][st->card[2] > 2 ? 0 : st->card[2]];
-		v[4] = pic[lang][st->card[3] > 2 ? 0 : st->card[3]];
+		// the music is "ligada", the picture "ligado": a text each (ui_tr looks a pair up), though English says both the same
+		static const char *const order[3][2] = {TR2("as on the card", "como no cartão"), TR2("A to Z", "A a Z"), TR2("Z to A", "Z a A")};
+		static const char *const file[3][2] = {TR2("none on the card", "nenhuma no cartão"), TR2("on", "ligada"), TR2("off", "desligada")};
+		static const char *const pic[3][2] = {TR2("none on the card", "nenhum no cartão"), TR2("on", "ligado"), TR2("off", "desligado")};
+		const char *const *o = order[st->card[0] > 2 ? 2 : st->card[0]], *const *f = file[st->card[2] > 2 ? 0 : st->card[2]], *const *p = pic[st->card[3] > 2 ? 0 : st->card[3]];
+		v[2] = ui_tr(o[0], o[1]);
+		v[3] = ui_tr(f[0], f[1]);
+		v[4] = ui_tr(p[0], p[1]);
 		v[5] = st->card[1] ? T("automatic", "automática") : T("off", "desligada");
 	}
 	ui_rect(14, TAB_Y + 28, 292, TAB_H - 34, P_SCREEN);
 	for (int i = 0; i < 6; i++) {
 		int y = TAB_Y + 29 + i * (ROW + 2), w = ui_text_w(v[i]), on = i == st->cur;
 		if (on) row_sel(14, y, 292);
-		ui_text(28, y, lang ? pt[i] : en[i], on ? P_GOLD : P_SOFT);
+		ui_text(28, y, ui_tr(name[i][0], name[i][1]), on ? P_GOLD : P_SOFT);
 		if (on) ui_text(290 - w - 14, y, "<", P_SOFT);
 		ui_text(290 - w, y, v[i], on ? P_PALE : P_SOFT);
 		if (on) ui_text(294, y, ">", P_SOFT);
@@ -298,8 +299,8 @@ static void settings_screen(const struct ui_state *st)
 // One game of the list: its expansion memory, and taking it off the card.
 static void game_rows(const struct ui_state *st)
 {
-	static const char *const ram[2][3] = {{"none", "1 MB", "4 MB"}, {"nenhuma", "1 MB", "4 MB"}};
-	const char *v = st->game_known ? ram[lang][st->game_exmem > 2 ? 0 : st->game_exmem] : "-";
+	static const char *const ram[3] = {0, "1 MB", "4 MB"};
+	const char *v = !st->game_known ? "-" : st->game_exmem == 1 || st->game_exmem == 2 ? ram[st->game_exmem] : T("none", "nenhuma");
 	int y = PANEL_Y + 34, w = ui_text_w(v);
 	ui_rect(14, PANEL_Y + 30, 292, PANEL_H - 36, P_SCREEN);
 	if (st->game_gid && st->game_gid[0]) line_w(y, T("Disc", "Disco"), st->game_gid, P_PALE, 200);
@@ -318,7 +319,7 @@ static void game_rows(const struct ui_state *st)
 	}
 	y += 6;
 	ui_text_fit(18, y, st->cur == 2 ? T("The folder and every file in it.", "A pasta e todos os arquivos dela.")
-	                   : st->cur ? T("A takes it away. A new one: from the web page.", "A tira. Uma nova: pela página web.")
+	                   : st->cur ? T("A removes it. A new one: by the web page.", "A tira. Uma nova: pela página web.")
 	                             : T("The RAM cartridge the game wants.", "O cartucho de RAM que o jogo pede."), P_K0, 284);
 	if (st->cur != 2)
 		ui_text_fit(18, y + ROW, st->cur ? T("Gone at the next power-on.", "Some quando ligar de novo.") : T("Counts from its next start.", "Vale da próxima vez que abrir."), P_K0, 284);
@@ -332,12 +333,19 @@ static void game_screen(const struct ui_state *st)
 }
 
 // Google Drive: sign in with a code typed on a phone (the QR opens the page), then the copies go up by themselves.
+// What the Drive is at, as drive.cpp says it.
+static const char *busy(const char *s)
+{
+	return s[0] == 's' ? T("sending", "enviando") : s[0] == 'l' ? T("listing", "listando") : s[0] == 'r' ? T("restoring", "restaurando") : s;
+}
+
 static void drive_screen(const struct ui_state *st)
 {
-	char n[16], s[32];
+	char n[16], s[64];
 	int y = TAB_Y + 30;
 	tabs(4);
-	panel(TAB_Y, TAB_H, S_SAVE, "Google Drive", st->drive_state == 3 ? T("connected", "conectado") : 0);
+	int on = st->drive_state == 3;  // the account in the title bar: the QR of its folder takes the panel's right
+	panel(TAB_Y, TAB_H, S_SAVE, "Google Drive", !on ? 0 : st->drive_account && st->drive_account[0] ? st->drive_account : T("connected", "conectado"));
 	switch (st->drive_state) {
 	case 2:  // DRIVE_CODE
 		ui_text(18, y, T("On a phone, open", "No celular, abra"), P_SOFT); y += ROW;
@@ -350,15 +358,15 @@ static void drive_screen(const struct ui_state *st)
 		break;
 	case 3:  // DRIVE_ON
 		snprintf(n, sizeof n, "%d", st->drive_copies);
-		line_w(y, T("Account", "Conta"), st->drive_account && st->drive_account[0] ? st->drive_account : "Google", P_GOLD, 206); y += ROW + 3;
-		line_w(y, T("Last copy", "Atualizado"), st->drive_last && st->drive_last[0] ? st->drive_last : "-", P_PALE, 206); y += ROW + 3;
+		qr(st, T("open the folder", "abra a pasta"));
+		line(y, T("Last copy", "Atualizado"), st->drive_last && st->drive_last[0] ? st->drive_last : "-", P_PALE); y += ROW + 3;
 		snprintf(s, sizeof s, T("%d in the copy", "%d na cópia"), st->drive_saves);
-		line_w(y, "Saves", s, P_PALE, 206); y += ROW + 3;
+		line(y, T("Saves", "Saves"), s, P_PALE); y += ROW + 3;
 		snprintf(s, sizeof s, T("%s in the Drive", "%s no Drive"), n);
-		line_w(y, T("Copies", "Cópias"), s, P_PALE, 206); y += ROW + 3;
-		if (st->drive_busy && st->drive_busy[0]) { line_w(y, T("Now", "Agora"), st->drive_busy, P_A, 206); break; }
-		ui_text_fit(18, y + 4, T("A copy goes up when a game starts", "Uma cópia sobe quando um jogo abre"), P_K0, 284); y += ROW;
-		ui_text_fit(18, y + 4, T("with saves that changed. The newest 30 stay.", "com saves novos. Ficam as 30 mais novas."), P_K0, 284);
+		line(y, T("Copies", "Cópias"), s, P_PALE); y += ROW + 3;
+		if (st->drive_busy && st->drive_busy[0]) { line(y, T("Now", "Agora"), busy(st->drive_busy), P_A); break; }
+		ui_text(18, y + 4, T("A copy goes up by itself", "Uma cópia sobe sozinha"), P_K0); y += ROW;
+		ui_text(18, y + 4, T("when a game starts.", "quando um jogo abre."), P_K0);
 		break;
 	case 1:  // DRIVE_ASKING
 		ui_text(18, y, T("Asking Google for a code...", "Pedindo um código ao Google..."), P_PALE);
@@ -377,14 +385,12 @@ static void drive_screen(const struct ui_state *st)
 // Only the header (clock, signal, address): what the Link changes while a screen is up.
 void ui_draw_header(const struct ui_state *st)
 {
-	lang = st->lang;
 	ui_sky_rows(0, PANEL_Y - 2);
 	header(st);
 }
 
 void ui_draw_rows(int screen, const struct ui_state *st)
 {
-	lang = st->lang;
 	switch (screen) {
 	case UI_LIST: rows(st, 12, 296); break;
 	case UI_GAMES: rows(st, 12, 164); game_info(st); break;
@@ -399,7 +405,6 @@ void ui_draw_rows(int screen, const struct ui_state *st)
 
 void ui_draw(int screen, const struct ui_state *st)
 {
-	lang = st->lang;
 	ui_sky();
 	header(st);
 	switch (screen) {

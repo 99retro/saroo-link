@@ -78,11 +78,16 @@ static int next_char(const char **s)
 	return (c < 0x20 || (c >= 0x7f && c < 0xa0)) ? '?' : c;
 }
 
-// Jersey 10 draws Latin-1; anything else (Cyrillic, Greek, kana, hanzi...) goes to ui_wide, which the menu
+// Jersey 10 draws Latin-1 and font_extra; anything else (Cyrillic, Greek, kana, hanzi...) goes to ui_wide, which the menu
 // answers with the SAROO's own fonts. y is the top of the line's box (FONT_H tall).
 static int glyph(int x, int y, int ch, int c, int draw)
 {
-	if (ch > 0xff) return ui_wide(x, y, ch, c, draw);
+	if (ch > 0xff) {
+		int i = 0;
+		while (i < FONT_EXTRA && font_extra[i] != ch) i++;
+		if (i == FONT_EXTRA) return ui_wide(x, y, ch, c, draw);
+		ch = 0x100 + i;
+	}
 	const unsigned short *rows = font_rows[ch - 0x20];
 	if (draw)
 		for (int j = 0; j < FONT_H; j++)
@@ -125,6 +130,33 @@ void ui_qr(int x, int y, const unsigned char *m, int n, int scale)
 	for (int j = 0; j < n; j++)
 		for (int i = 0; i < n; i++)
 			if (m[j * n + i]) ui_rect(x + (i + 2) * scale, y + (j + 2) * scale, scale, scale, P_INK);
+}
+
+// ---------------------------------------------------------------- texts
+
+int ui_lang = 1;
+const unsigned char *ui_tr_table;
+
+static unsigned int be32(const unsigned char *p) { return (unsigned int)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+
+const char *ui_tr(const char *en, const char *pt)
+{
+	const unsigned char *t = ui_tr_table;
+	if (ui_lang == 2) return pt;
+	if (ui_lang == 1 || !t || be32(t) != 0x4c545231 || be32(t + 4) != (unsigned int)ui_lang) return en;
+	unsigned int h = 2166136261u;  // FNV-1a of the English, a zero, the Portuguese: "on" is "ligada" here and "ligado" there
+	for (const char *p = en; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+	h *= 16777619u;
+	for (const char *p = pt; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+	int lo = 0, hi = (int)(be32(t + 8) & 0x3ff) - 1;
+	while (lo <= hi) {
+		int mid = (lo + hi) / 2;
+		unsigned int at = be32(t + 12 + mid * 8), off = be32(t + 16 + mid * 8);
+		if (at == h) return off < UI_TR_MAX ? (const char *)t + off : en;
+		if (at < h) lo = mid + 1;
+		else hi = mid - 1;
+	}
+	return en;
 }
 
 // ---------------------------------------------------------------- themes

@@ -38,7 +38,7 @@ static volatile State state;
 static volatile bool want_login, want_logout, want_sync;
 static const char *volatile busy = "";
 static String refresh, pass, folder, sent;                                                          // (the task's own)
-static String user_code, verify_url, account, last, problem, restore_id, versions = "[]", result = "null";  // (shown: behind the lock)
+static String user_code, verify_url, account, last, problem, restore_id, versions = "[]", result = "null", folder_shown;  // (shown: behind the lock)
 static uint32_t access_until, code_until, retry_at;
 static SemaphoreHandle_t lock;
 static TaskHandle_t task;
@@ -198,6 +198,7 @@ static bool find_folder() {
         if (ask(HTTP_METHOD_POST, String(API) + "?fields=id", "application/json", make.c_str(), make.length(), answer) != 200) return false;
         folder = drive_value(answer, "id");
     }
+    show(folder_shown, folder);
     return folder.length() > 0;
 }
 
@@ -330,7 +331,7 @@ DriveView drive_view() {
     v.busy = busy;
     xSemaphoreTake(lock, portMAX_DELAY);
     v.code = state == CODE ? user_code : String();
-    v.account = account, v.last = last, v.error = problem;
+    v.account = account, v.last = last, v.error = problem, v.folder = state == ON ? folder_shown : String();
     v.copies = 0;
     for (int i = versions.indexOf("\"id\""); i >= 0; i = versions.indexOf("\"id\"", i + 1)) v.copies++;
     xSemaphoreGive(lock);

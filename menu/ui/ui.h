@@ -19,6 +19,14 @@ void ui_key(int x, int y, int w, int h, int down);
 void ui_sky(void);
 void ui_sky_rows(int y0, int y1);
 extern int ui_sky_clear;
+// The Link's own texts are written in English and in Portuguese; the other languages of the SAROO come from the
+// Link, as a table (menu/tr/build.py makes them: "LTR1", the lang_id, a count, then pairs of a hash and an offset
+// sorted by hash, then the texts; all big-endian). ui_tr gives the text for ui_lang, the SAROO's lang_id: English
+// while there is no table for it.
+extern int ui_lang;
+extern const unsigned char *ui_tr_table;
+#define UI_TR_MAX 0x4000
+const char *ui_tr(const char *en, const char *pt);
 // The themes: the palette (UI_PALETTE_N colours, as the menu's CRAM wants them) of theme n, 0 the menu's own.
 #define UI_THEMES 13
 void ui_theme(int n, unsigned int *out);
@@ -55,11 +63,10 @@ struct ui_state {
 	struct ui_save saves[8]; int nsaves, save_bytes;
 	const unsigned char *qr; int qr_n;
 	struct ui_hint hints[4]; const char *status;  // the footer; status (when there is one) takes its place
-	int lang;                 // 0 English, 1 Portuguese (the Link's own texts)
 	const char *lang_name;    // the SAROO's language, in itself
 	// Google Drive: state as link_mail.h's DRIVE_*; code while one waits to be typed (the QR is the page's)
 	int game_known, game_exmem, game_cover; const char *game_name, *game_gid;  // UI_GAME: one game's options
-	int card_known, card[4];  // the card's settings (link_mail.h: SET_*); known: the Link has read them
+	int card_known, card[8];  // the card's settings (link_mail.h: SET_*); known: the Link has read them
 	const char *theme_name;
 	int drive_state, drive_copies, drive_saves; const char *drive_code, *drive_account, *drive_last, *drive_busy, *drive_error;
 };

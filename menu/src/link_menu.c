@@ -46,19 +46,22 @@ static struct mail *const mb = (struct mail *)MAIL_SS;
 #define VCALLS CONTROL[0x104 / 4]
 
 static struct ui_state st;
+_Static_assert(SETS <= sizeof st.card / sizeof *st.card, "ui_state.card holds every setting");
 static int screen = -1;     // on the TV: UI_LIST or UI_GAMES (a menu), or one of the Link's screens
 static MENU_DESC *shown;    // the menu on the TV
 static int first;           // the menu's first row on the TV (a list longer than the screen)
-static char title[64], status[64], ack[64];
+static char title[64], status[160], ack[160];  // a text in Cyrillic or in kanji takes two or three bytes a letter
 static int inited, agent_ok, alive;
 static u32 last_beat, quiet = 1000, every, last_sum, pending, pending_for;
 static int saved_lang, built_lang;  // the lang_id on the card, the one main_menu's texts are in
 static int theme, saved_theme, theme_known;  // ui.h's theme on the TV, the one on the card, and whether that was read
 static int applying = -1, apply_to;  // the card's setting (SET_*) asked of the Link, to count at once when it is done
 static int picture_off;              // the card's picture was put aside since power on: the SAROO may still hold it
+static u32 last_tr;
+static int texts, lang_wait;         // texts: the language of the Link's texts changed, every screen is to be drawn again
 static u16 layers = 0x0003;          // BGON as gif_timer left it (the register does not read back)
 
-#define T(en, pt) (st.lang ? (pt) : (en))
+#define T(en, pt) ((char *)ui_tr(en, pt))  // the SAROO's snprintf takes its text without const
 
 static void copy(char *d, const char *s, int n)
 {
@@ -115,12 +118,14 @@ static void link_init(void)
 	WR(frames, 0);
 	WR(cmd_done, RD(cmd_seq));  // nothing asked before this boot is done now
 	WR(screen, SCREEN_MENU);
+	WR(lang, lang_id);  // before the magic: the Link sends this language's texts as soon as it sees the menu
+	ui_tr_table = mb->tr;
 	WR(magic, MAIL_MAGIC);
 	for (unsigned i = 0; i < sizeof control_blob; i += 4)
 		CONTROL[i / 4] = control_blob[i] << 24 | control_blob[i + 1] << 16 | control_blob[i + 2] << 8 | control_blob[i + 3];
 	for (int i = 0x100; i < 0x140; i += 4) CONTROL[i / 4] = 0;
 	agent_ok = put_agent();
-	saved_lang = built_lang = lang_id;  // the SAROO read it from the card at power on
+	saved_lang = built_lang = ui_lang = lang_id;  // the SAROO read it from the card at power on
 	inited = 1;
 }
 
@@ -185,7 +190,7 @@ static void cover_below(void)  // the cover's layer back under ours (cover_top i
 
 static void launch(int index)
 {
-	char b[48];
+	char b[120];
 	copy(status, T("Starting the game...", "Iniciando o jogo..."), sizeof status);
 	st.status = status;
 	if (screen >= 0) ui_draw_footer(&st);
@@ -214,7 +219,6 @@ static int bars(int rssi) { return rssi > -60 ? 4 : rssi > -70 ? 3 : 2; }
 static void fill_link(void)
 {
 	st.link = alive;
-	st.lang = lang_id == 2;  // Portuguese (Brazil); everything else gets English
 	st.lang_name = lang_id < LANGS ? lang_names[lang_id] : "?";
 	st.version = st.ssid = st.ip = st.clock = st.ra_user = 0;
 	if (!alive) return;
@@ -240,6 +244,14 @@ static int tick(void)
 	if (b != last_beat) last_beat = b, quiet = 0;
 	else if (quiet < 1000) quiet++;
 	alive = quiet < 600;  // the Link looks every quarter second, and beats while it works on a request: 10 s, gone
+	// The language of the texts: the SAROO's, once the Link has sent that language's (it is told which here). Until
+	// then the one before stays on the screen, so a change in Settings is one redraw, not English in between.
+	WR(lang, lang_id);
+	ui_tr_table = mb->tr;
+	u32 tr = *(volatile u32 *)(mb->tr + 4);
+	if (tr != last_tr) last_tr = tr, texts = 1;
+	if (ui_lang != lang_id && (lang_id == 1 || lang_id == 2 || tr == (u32)lang_id || !alive || ++lang_wait > 90))
+		ui_lang = lang_id, lang_wait = 0, texts = 1;
 	u32 seq = RD(cmd_seq);
 	if (seq != RD(cmd_done)) {
 		u32 cmd = RD(cmd), arg = RD(cmd_arg);
@@ -248,7 +260,7 @@ static int tick(void)
 	}
 	if (pending && RD(ack_seq) == pending) {
 		pending = 0;
-		mb->ack_text[63] = 0;
+		mb->ack_text[sizeof mb->ack_text - 1] = 0;
 		copy(ack, mb->ack_text, sizeof ack);
 		st.status = ack[0] ? ack : 0;
 		return 2;
@@ -392,12 +404,12 @@ static int save_theme(void)
 }
 
 // A setting of the card's that the Link has just changed counts at once: the SAROO reads the card's music and
-// picture only when told to.
-static void apply(void)
+// picture only when told to. True: the backdrop changed, the whole screen is to be drawn again.
+static int apply(void)
 {
 	int set = applying;
 	applying = -1;
-	if (set < 0 || (int)RD(card[set]) != apply_to) return;
+	if (set < 0 || (int)RD(card[set]) != apply_to) return 0;
 	if (set == SET_MUSIC && apply_to == 1) {
 		SS_ARG = 0, SS_CMD = SSCMD_STARTUP;  // as at power on and at every RESET: the music opened again and played
 	} else if (set == SET_MUSIC) {
@@ -408,7 +420,9 @@ static void apply(void)
 		SS_ARG = 0xc000, SS_CMD = SSCMD_SELECT;  // as when the list of games closes: the picture decoded again
 	} else {
 		picture_off = 1, ui_sky_clear = 0;
+		return 1;
 	}
+	return 0;
 }
 
 void draw_menu_frame(MENU_DESC *m)
@@ -456,6 +470,7 @@ void menu_timer(MENU_DESC *m)
 	if (!vblank()) return;
 	int changed = tick();
 	if (changed == 2 && applying >= 0) apply(), draw_menu_frame(m);  // asked in Settings, answered after it closed
+	if (texts) texts = 0, draw_menu_frame(m);
 	if (changed == 2 || save_lang() || save_theme()) ui_draw_footer(&st);
 	if (changed == 1 && m == shown) {
 		ui_draw_header(&st);
@@ -540,7 +555,7 @@ static void fill_tab(int tab)
 	int drive_on = st.drive_state == DRIVE_ON, drive_off = st.drive_state == DRIVE_OFF || st.drive_state == DRIVE_ERROR;
 	// Signed out of RetroAchievements or of the Drive: the Link's page, where a phone does it. Then the profile, Google's page.
 	struct mail_qr *q = tab == TAB_LINK || (tab == TAB_RA && !st.ra_user) || (tab == TAB_DRIVE && drive_off) ? &mb->web
-	                  : tab == TAB_RA ? &mb->profile : tab == TAB_DRIVE && st.drive_state == DRIVE_CODE ? &mb->drive_qr : 0;
+	                  : tab == TAB_RA ? &mb->profile : tab == TAB_DRIVE && (st.drive_state == DRIVE_CODE || drive_on) ? &mb->drive_qr : 0;
 	u32 qn = alive && q ? *(volatile u32 *)&q->n : 0;
 	if (qn && qn * qn <= MAIL_QR) st.qr = q->m, st.qr_n = qn;
 	st.nnets = alive ? RD(nnets) : 0;
@@ -570,16 +585,17 @@ static void fill_tab(int tab)
 	if (st.cur >= n) st.cur = n ? n - 1 : 0;
 	for (int i = 0; i < 4; i++) st.hints[i].button = 0;
 	if (tab == TAB_WIFI) hint(0, H_A, 0, "Connect", "Conectar");
-	if (tab == TAB_RA) hint(0, H_A, 0, st.ra_user ? "Sign out" : "Sign in", st.ra_user ? "Sair" : "Entrar");
+	if (tab == TAB_RA && st.ra_user) hint(0, H_A, 0, "Sign out", "Sair");
+	else if (tab == TAB_RA) hint(0, H_A, 0, "Sign in", "Entrar");
 	if (tab == TAB_SAVES) hint(0, H_A, 0, "Back up", "Copiar");
 	if (tab == TAB_SAVES && st.nsaves) hint(3, H_KEY, "X", "Delete", "Apagar");
 	if (tab == TAB_SETTINGS) hint(0, H_A, 0, "Change", "Trocar");
-	if (tab == TAB_DRIVE && drive_on) hint(0, H_A, 0, "Back up now", "Copiar agora");
+	if (tab == TAB_DRIVE && drive_on) hint(0, H_A, 0, "Sync now", "Sincronizar");
 	if (tab == TAB_DRIVE && drive_off) hint(0, H_A, 0, "Connect", "Conectar");
 	int first = tab == TAB_LINK || (tab == TAB_DRIVE && !drive_on && !drive_off) ? 0 : 1;
 	hint(first, H_C, 0, "Back", "Voltar");
 	hint(first + 1, H_KEY, "L R", "Tab", "Aba");
-	if (tab == TAB_DRIVE && drive_on) hint(first + 2, H_KEY, "X", "Sign out", "Sair");
+	if (tab == TAB_DRIVE && drive_on) hint(first + 2, H_KEY, "X", "Unlink", "Sair");
 }
 
 static void enter_tab(int tab)
@@ -593,7 +609,7 @@ static void enter_tab(int tab)
 static void act(int tab)
 {
 	static char a[64], b[64];
-	char label[64];
+	char label[128];
 	if (tab == TAB_WIFI && st.nnets) {
 		copy(a, st.nets[st.cur].ssid, sizeof a);
 		b[0] = 0;
@@ -643,8 +659,8 @@ static void change(int row, int dir)
 	if (set == SET_SORT) next = (now + 3 + dir) % 3;
 	else if (set == SET_UPDATE) next = !now;
 	else if (now == 0) {
-		st.status = (char *)(set == SET_MUSIC ? T("No music on the card: put one there from the web page.", "Sem música no cartão: mande uma pela página.")
-		                                      : T("No picture on the card: put one there from the web page.", "Sem fundo no cartão: mande um pela página."));
+		st.status = (char *)(set == SET_MUSIC ? T("No music on the card: send one by the page.", "Sem música no cartão: mande pela página.")
+		                                      : T("No picture on the card: send it by the page.", "Sem fundo no cartão: mande pela página."));
 		return;
 	} else next = now == 1 ? 2 : 1;
 	v[0] = '0' + next, v[1] = 0;
@@ -673,9 +689,10 @@ static void link_screens(void)
 			if (!vblank()) continue;
 			gif_timer();  // the card's picture, when Settings brings it back
 			int changed = tick();
-			if (changed == 2) apply();
+			int whole = changed == 2 && apply();
+			if (texts) texts = 0, whole = changed = 1;
 			if ((save_lang() || save_theme()) && !changed) changed = 2;  // Settings' language goes to the card here, not only back in the SAROO's menus
-			if (changed) draw = tab == TAB_WIFI || tab == TAB_SAVES ? 1 : 2;
+			if (changed) draw = whole ? 2 : tab == TAB_WIFI || tab == TAB_SAVES || tab == TAB_SETTINGS ? 1 : 2;
 			if (changed == 1 && draw == 1) fill_link(), ui_draw_header(&st);
 			continue;
 		}
@@ -687,7 +704,7 @@ static void link_screens(void)
 			draw = 2;
 		} else if (tab == TAB_SETTINGS && (BUTTON_DOWN(c, PAD_LEFT) || BUTTON_DOWN(c, PAD_RIGHT) || BUTTON_DOWN(c, PAD_A))) {
 			change(st.cur, BUTTON_DOWN(c, PAD_LEFT) ? -1 : 1);
-			draw = 2;
+			draw = 1;  // its row; a new language's texts come from the Link a moment later (tick: texts)
 		} else if (BUTTON_DOWN(c, PAD_UP) || BUTTON_DOWN(c, PAD_DOWN)) {
 			int n = tab == TAB_WIFI ? st.nnets : tab == TAB_SAVES ? st.nsaves : tab == TAB_SETTINGS ? SETS + 1 : 0;
 			if (!n) continue;
@@ -702,7 +719,7 @@ static void link_screens(void)
 			static char which[4];
 			if (erase != st.cur + 1) {
 				erase = st.cur + 1;
-				st.status = (char *)T("Press X again to delete this save from the card.", "Aperte X de novo pra apagar este save do cartão.");
+				st.status = (char *)T("Press X again to delete this save.", "Aperte X de novo pra apagar este save.");
 			} else {
 				snprintf(which, sizeof which, "%d", st.cur);
 				ask(REQ_SAVES, "delete", which, T("Deleting...", "Apagando..."));

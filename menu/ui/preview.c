@@ -3,18 +3,60 @@
 #include "ui.h"
 #include "qr_sample.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
 
 static unsigned char fb[UI_W * UI_H], bg[UI_W * UI_H * 3];
 static int has_bg;
 static unsigned int pal[UI_PALETTE_N];
+static int missing;  // letters neither font has
 
-int ui_wide(int x, int y, int ucs, int c, int draw)  // the menu uses the SAROO's fonts; here a box
+#define T(en, pt) ui_tr(en, pt)
+
+// The SAROO's own fonts, when the menu was built here (they are not kept in this repo): the Latin one compiled in,
+// the CJK one read from the build. Without them, a box per letter.
+#if __has_include("../build/Firm_Saturn/font_latin.h")
+#include "../build/Firm_Saturn/font_latin.h"
+#define STOCK_FONT 1
+#endif
+static unsigned char font_cjk[400000];
+
+static const unsigned char *find_ucs(const unsigned char *f, int ucs)
 {
-	(void)ucs;
-	if (draw) ui_frame(x + 1, y + 4, 8, 10, 0, c, c, 0);
-	return 10;
+	int n = f[0] << 8 | f[1];
+	for (int lo = 0, hi = n - 1; lo <= hi;) {  // five bytes each: the code, then where its glyph is
+		int mid = (lo + hi) / 2;
+		const unsigned char *e = f + 2 + mid * 5;
+		int at = e[0] << 8 | e[1];
+		if (at == ucs) return f + (e[2] << 16 | e[3] << 8 | e[4]);
+		if (at < ucs) lo = mid + 1; else hi = mid - 1;
+	}
+	return 0;
+}
+
+int ui_wide(int x, int y, int ucs, int c, int draw)  // as link_menu.c's
+{
+	const unsigned char *f = 0;
+#ifdef STOCK_FONT
+	f = find_ucs(font_latin, ucs);
+#endif
+	if (!f && (font_cjk[0] || font_cjk[1])) {
+		f = find_ucs(font_cjk, ucs);
+		if (!f) f = find_ucs(font_cjk, 0x25a1), missing++;
+	}
+	if (!f) {
+		if (draw) ui_frame(x + 1, y + 4, 8, 10, 0, c, c, 0);
+		return 10;
+	}
+	if (!draw) return f[0];
+	int bw = f[1] >> 4, bh = f[1] & 15, bx = f[2] >> 4, by = f[2] & 15, two = bw > 8;
+	for (int r = 0; r < bh; r++) {
+		int b = two ? f[3 + r * 2] << 8 | f[4 + r * 2] : f[3 + r] << 8;
+		for (int i = 0; i < bw; i++)
+			if (b & (0x8000 >> i)) ui_rect(x + bx + i, y + 1 + by + r, 1, 1, c);
+	}
+	return f[0];
 }
 
 static void put32(FILE *f, unsigned v) { unsigned char b[4] = {v >> 24 & 255, v >> 16 & 255, v >> 8 & 255, v & 255}; fwrite(b, 1, 4, f); }
@@ -54,20 +96,31 @@ static void png(const char *path)
 	fclose(f);
 }
 
+static const char *const lang_names[14] = {"简体中文", "English", "Português (Brasil)", "日本語", "Français", "Русский", "繁體中文", "Deutsch",
+                                            "Español", "Italiano", "Polski", "Svenska", "Ελληνικά", "Română"};
+
 int main(int argc, char **argv)
 {
 	const char *dir = argc > 1 ? argv[1] : ".";
-	int pt = !(argc > 2 && !strcmp(argv[2], "en"));
+	// the language: the SAROO's lang_id (1 English, 2 Portuguese...), with its texts from build/tr/<id>.bin
+	int lang = argc > 2 ? !strcmp(argv[2], "en") ? 1 : !strcmp(argv[2], "pt") ? 2 : atoi(argv[2]) : 2, pt = lang == 2;
+	static unsigned char table[UI_TR_MAX];
+	char name[64];
+	snprintf(name, sizeof name, "build/tr/%d.bin", lang);
+	FILE *in = fopen(name, "rb");
+	if (in) fread(table, 1, sizeof table, in), fclose(in), ui_tr_table = table;
+	if ((in = fopen("build/Firm_Saturn/font_cjk.bin", "rb"))) fread(font_cjk, 1, sizeof font_cjk, in), fclose(in);
+	ui_lang = lang;
 	ui_fb = fb;
 	ui_theme(0, pal);
 	FILE *pic = argc > 3 ? fopen(argv[3], "rb") : 0;  // 320x240 RGB: the screens as with a picture on the card
 	if (pic) has_bg = ui_sky_clear = fread(bg, 1, sizeof bg, pic) == sizeof bg, fclose(pic);
 	struct ui_state st = {
 		.link = 1, .version = "0.2.0", .ssid = "Casa", .ip = "192.168.1.50", .clock = "14:32", .ra_user = "someone",
-		.rssi = -52, .ra_points = 1234, .ra_games = 19, .games_total = 35, .lang = pt, .lang_name = pt ? "Português (Brasil)" : "English",
+		.rssi = -52, .ra_points = 1234, .ra_games = 19, .games_total = 35, .lang_name = lang_names[lang],
 		.game_known = 1, .game_exmem = 2, .game_cover = 1, .game_name = "X-Men vs. Street Fighter", .game_gid = "T-1226G   V1.002", .card_known = 1, .card = {1, 1, 1, 2}, .drive_state = 2, .drive_code = "FTZ-SQQ-WKQF", .drive_account = "someone@gmail.com", .drive_last = "14/12 15:04 UTC", .drive_copies = 7, .drive_saves = 6, .drive_busy = "",
 		.nets = {{"Casa", 4, 1}, {"Casa_5G", 3, 1}, {"Vizinho", 2, 1}, {"Café Wi-Fi", 2, 0}, {"Escritório", 1, 1}}, .nnets = 5,
-		.field_label = pt ? "Senha de Casa" : "Password for Casa", .field = "********", .key_row = 1, .key_col = 4,
+		.field_label = T("Password for Casa", "Senha de Casa"), .field = "********", .key_row = 1, .key_col = 4,
 		.saves = {{"DAYTONA", 2, "14/12 10:12"}, {"GUARDIAN", 4, "13/12 22:40"}, {"NIGHTS", 3, "13/12 21:05"},
 		          {"PANZER SAGA", 9, "11/12 19:30"}, {"SEGARALLY", 2, "09/12 18:02"}, {"KOF97", 1, "13/12 20:15"}},
 		.nsaves = 6, .save_bytes = 327680, .qr = qr_sample, .qr_n = QR_SAMPLE_N,
@@ -76,10 +129,10 @@ int main(int argc, char **argv)
 	                                    "Radiant Silvergun", "Sega Rally Championship", "Sonic R", "The King of Fighters '97", "Virtua Fighter 2"};
 	static const char *const main_pt[] = {"Escolher jogo", "Tocador de CD", "Rodar CD do drive", "Rodar binário", "Console serial"};
 	static const char *const main_en[] = {"Select game", "CD player", "Run CD from drive", "Run binary", "Serial console"};
-	struct ui_hint list_hints[4] = {{H_A, 0, pt ? "Entrar" : "Enter"}, {H_KEY, "START", "Link"}};
-	struct ui_hint game_hints[4] = {{H_A, 0, pt ? "Jogar" : "Play"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Página" : "Page"}, {H_KEY, "START", "Link"}};
-	struct ui_hint link_hints[4] = {{H_A, 0, pt ? "Escolher" : "Choose"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
-	struct ui_hint key_hints[4] = {{H_A, 0, pt ? "Digitar" : "Type"}, {H_B, 0, pt ? "Apagar" : "Delete"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "START", "OK"}};
+	struct ui_hint list_hints[4] = {{H_A, 0, T("Enter", "Entrar")}, {H_KEY, "START", "Link"}};
+	struct ui_hint game_hints[4] = {{H_A, 0, T("Play", "Jogar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Page", "Página")}, {H_KEY, "X", T("Options", "Opções")}};
+	struct ui_hint link_hints[4] = {{H_A, 0, T("Change", "Trocar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};  // Settings'
+	struct ui_hint key_hints[4] = {{H_A, 0, T("Type", "Digitar")}, {H_B, 0, T("Delete", "Apagar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "START", "OK"}};
 	static const char *const names[UI_SCREENS] = {"0-menu", "1-games", "2-link", "3-wifi", "4-retroachievements", "5-saves", "6-keyboard", "7-settings", "8-drive", "9-game"};
 	for (int s = 0; s < UI_SCREENS; s++) {
 		char path[512];
@@ -90,23 +143,29 @@ int main(int argc, char **argv)
 			for (int i = 0; i < 5; i++) st.items[i] = pt ? main_pt[i] : main_en[i], st.marks[i] = 0;
 			memcpy(st.hints, list_hints, sizeof st.hints);
 		} else if (s == UI_GAMES) {
-			st.title = pt ? "Jogos no cartão" : "Games on the card", st.right = "1/4", st.icon = S_DISC, st.n = 8;
+			st.title = T("Games on the card", "Jogos no cartão"), st.right = "1/4", st.icon = S_DISC, st.n = 8;
 			st.serial = "MK-81005", st.achievements = 12, st.cover = 1;
 			for (int i = 0; i < 8; i++) st.items[i] = games[i], st.marks[i] = i == 4 ? 1 : 2;
 			memcpy(st.hints, game_hints, sizeof st.hints);
 		} else if (s == UI_SAVES) {
-			struct ui_hint h[4] = {{H_A, 0, pt ? "Copiar" : "Back up"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}, {H_KEY, "X", pt ? "Apagar" : "Delete"}};
+			struct ui_hint h[4] = {{H_A, 0, T("Back up", "Copiar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}, {H_KEY, "X", T("Delete", "Apagar")}};
 			memcpy(st.hints, h, sizeof st.hints);
 		} else if (s == UI_GAME) {
-			struct ui_hint h[4] = {{H_A, 0, pt ? "Trocar" : "Change"}, {H_C, 0, pt ? "Voltar" : "Back"}};
+			struct ui_hint h[4] = {{H_A, 0, T("Change", "Trocar")}, {H_C, 0, T("Back", "Voltar")}};
 			memcpy(st.hints, h, sizeof st.hints);
 		} else if (s == UI_DRIVE) {
-			struct ui_hint h[4] = {{H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
+			struct ui_hint h[4] = {{H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
+			memcpy(st.hints, h, sizeof st.hints);
+		} else if (s == UI_LINK) {
+			struct ui_hint h[4] = {{H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
+			memcpy(st.hints, h, sizeof st.hints);
+		} else if (s == UI_WIFI || s == UI_RA) {
+			struct ui_hint h[4] = {{H_A, 0, s == UI_WIFI ? T("Connect", "Conectar") : T("Sign out", "Sair")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
 			memcpy(st.hints, h, sizeof st.hints);
 		} else memcpy(st.hints, s == UI_KEYBOARD ? key_hints : link_hints, sizeof st.hints);
 		ui_draw(s, &st);
 		if (s == UI_GAMES) {
-			const char *t = pt ? "capa do jogo" : "the game's cover";
+			const char *t = T("the game's cover", "capa do jogo");
 			ui_text(UI_COVER_X + (UI_COVER_W - ui_text_w(t)) / 2, UI_COVER_Y + UI_COVER_H / 2 - 8, t, P_SOFT);
 		}
 		snprintf(path, sizeof path, "%s/%s.png", dir, names[s]);
@@ -128,7 +187,7 @@ int main(int argc, char **argv)
 		if (s == UI_RA || s == UI_DRIVE) {  // and signed out: the QR is the Link's page
 			const char *user = st.ra_user;
 			int state = st.drive_state;
-			struct ui_hint h[4] = {{H_A, 0, s == UI_RA ? (pt ? "Entrar" : "Sign in") : (pt ? "Conectar" : "Connect")}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}};
+			struct ui_hint h[4] = {{H_A, 0, s == UI_RA ? T("Sign in", "Entrar") : T("Connect", "Conectar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}};
 			memcpy(st.hints, h, sizeof st.hints);
 			st.ra_user = 0, st.drive_state = 0;
 			memset(fb, 0, sizeof fb);
@@ -139,7 +198,7 @@ int main(int argc, char **argv)
 		}
 		if (s == UI_DRIVE) {  // and once signed in
 			st.drive_state = 3;
-			struct ui_hint h[4] = {{H_A, 0, pt ? "Copiar agora" : "Back up now"}, {H_C, 0, pt ? "Voltar" : "Back"}, {H_KEY, "L R", pt ? "Aba" : "Tab"}, {H_KEY, "X", pt ? "Sair" : "Sign out"}};
+			struct ui_hint h[4] = {{H_A, 0, T("Sync now", "Sincronizar")}, {H_C, 0, T("Back", "Voltar")}, {H_KEY, "L R", T("Tab", "Aba")}, {H_KEY, "X", T("Unlink", "Sair")}};
 			memcpy(st.hints, h, sizeof st.hints);
 			memset(fb, 0, sizeof fb);
 			ui_draw(s, &st);
@@ -147,7 +206,8 @@ int main(int argc, char **argv)
 			png(path);
 		}
 	}
-	for (int t = 0; t < UI_THEMES; t++) {  // every theme, on the main menu and on Settings
+	if (missing) printf("lang %d: %d letters in no font\n", lang, missing);
+	for (int t = 0; t < UI_THEMES && lang <= 2; t++) {  // every theme, on the main menu and on Settings
 		char path[512];
 		ui_theme(t, pal);
 		st.theme_name = ui_theme_name(t);
