@@ -292,7 +292,7 @@ static void watch() {
     if (!cart_ready || !rd32(AGENT_CALLS, a) || !rd32(VCALLS, v)) return;
     static bool seen;
     if (!seen) return (void)(calls = a, vcalls = v, seen = true);  // a first look: nothing to compare with yet
-    if (a != calls || v != vcalls) {  // alive: in a game (agent) or in the menu (its controller)
+    if (a != calls || v != vcalls || menu_link_alive()) {  // alive: in a game (agent), the SAROO's menu (its controller) or ours (its frames)
         // A deferral cut off by a freeze leaves the agent's RUNNING set, and a RESET does not reboot the MCU that
         // would clear it: then no RA copy and no pop-up ever run again. A real run lasts milliseconds, so RUNNING
         // still set with ENDS unmoved across two looks 5 s apart, the game alive, is that.
