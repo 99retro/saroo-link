@@ -9,21 +9,28 @@
 static const uint32_t AGENT_MCU = 0x61F00000, CHEATS_FLAG = 0x43C, CHEATS_LIST = 0x600;
 static String running;
 static volatile bool on;
-static uint8_t list[(CHEATS_MAX + 1) * 8];
-static uint32_t pairs[CHEATS_MAX * 2];
+// In PSRAM: a static array is internal RAM, and 5 KB of that left TLS without room to reach GitHub (seen 15/12/2026)
+static uint8_t *list;
+static uint32_t *pairs;
+static bool room() {
+    if (!list) list = (uint8_t *)heap_caps_malloc((CHEATS_MAX + 1) * 8, MALLOC_CAP_SPIRAM);
+    if (!pairs) pairs = (uint32_t *)heap_caps_malloc(CHEATS_MAX * 2 * 4, MALLOC_CAP_SPIRAM);
+    return list && pairs;
+}
 static SemaphoreHandle_t lock = xSemaphoreCreateMutex();  // the page's task and RetroAchievements' both come here
 
 static String path(const String &md5) { return "/cheats/" + md5 + ".txt"; }
 
 // The codes into the agent: off first (it may be walking the list), then the list, then on.
 static String apply(const String &text) {
+    if (!room()) return "no memory for cheats";
     std::string note;
     int n = cheats_parse(text.c_str(), pairs, note);
     uint8_t word[4] = {};
     if (!cart_take(3000)) return "the SAROO is busy, try again";
     bool ok = cart_write(AGENT_MCU + CHEATS_FLAG, word, 4);
     delay(20);
-    memset(list, 0, sizeof list);
+    memset(list, 0, (CHEATS_MAX + 1) * 8);
     for (int i = 0; i < 2 * n; i++) put32(list + 4 * i, pairs[i]);
     ok = ok && cart_write(AGENT_MCU + CHEATS_LIST, list, n * 8 + 8);
     put32(word, 1);
@@ -67,6 +74,8 @@ String cheats_set(const String &md5, const String &text) {
     String said;
     if (md5 == running) {
         said = apply(text);
+    } else if (!room()) {
+        said = "no memory for cheats";
     } else {
         std::string note;
         int n = cheats_parse(text.c_str(), pairs, note);
