@@ -219,6 +219,12 @@ int main(int argc, char **argv)
 			ui_draw(s, &st);
 			snprintf(path, sizeof path, "%s/8-drive-on.png", dir);
 			png(path);
+			st.drive_account = "nome.sobrenome.grande@gmail.com";  // a long address: whole, in the title's place
+			memset(fb, 0, sizeof fb);
+			ui_draw(s, &st);
+			snprintf(path, sizeof path, "%s/8-drive-on-long.png", dir);
+			png(path);
+			st.drive_account = "someone@gmail.com";
 		}
 	}
 	if (missing) printf("lang %d: %d letters in no font\n", lang, missing);

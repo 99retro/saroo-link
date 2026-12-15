@@ -347,7 +347,9 @@ static void drive_screen(const struct ui_state *st)
 	int y = TAB_Y + 30;
 	tabs(4);
 	int on = st->drive_state == 3;  // the account in the title bar: the QR of its folder takes the panel's right
-	panel(TAB_Y, TAB_H, S_SAVE, "Google Drive", !on ? 0 : st->drive_account && st->drive_account[0] ? st->drive_account : T("connected", "conectado"));
+	const char *who = on && st->drive_account && st->drive_account[0] ? st->drive_account : 0;
+	int alone = who && ui_text_w(who) + ui_text_w("Google Drive") > 236;  // a long address: whole, in the title's place
+	panel(TAB_Y, TAB_H, S_SAVE, alone ? who : "Google Drive", alone || !on ? 0 : who ? who : T("connected", "conectado"));
 	switch (st->drive_state) {
 	case 2:  // DRIVE_CODE
 		ui_text(18, y, T("On a phone, open", "No celular, abra"), P_SOFT); y += ROW;
