@@ -35,7 +35,9 @@ Each line says how far it was checked.
 
 - **RetroAchievements**, softcore, with rcheevos. An achievement was earned on a real Saturn on 13/12/2026 (Daytona
   USA) with a computer on the cable running the same client (`tools/ra.py`). The board signs in, recognises the
-  game on the console and follows it; its own first unlock is still to come.
+  game on the console and follows it; its own first unlock is still to come. Around the unlocks: leaderboards
+  (started, your place when sent), progress and challenge indicators, the game mastered, the game's rich presence
+  ("In Race on Beginner Course", seen on Daytona USA) and its whole list of achievements on the page.
 - **The unlock on the TV, over the game**: a navy box with a gold frame, the badge in 16 colours and three lines of
   text, over the HUD through a VDP2 window, painted outside the interrupt. **Seen on the TV in a Daytona USA race
   (14/12/2026)**, fired from the page with a real achievement's text and badge. An unlock calls the same code.
@@ -56,13 +58,26 @@ Each line says how far it was checked.
   saves on the card (back up, delete), Google Drive, settings (language, themes, the order of the games, the menu's
   music and picture), the Link's state and its firmware update. A game's options and cover from the list. Its texts
   in the SAROO's 14 languages (12 of them translated by a machine, nobody native read them). Built from the SAROO's
-  source fetched at build time and patched; no binary of it is published. **In use on the test console since
-  15/12/2026.** Without it the stock menu works as before, with the Link's address on its bottom line.
+  source (GPL-3.0-only since 594a15e) fetched at build time and patched, and GPL-3.0-only itself (`menu/LICENSE`):
+  each release has it, `saroo-link-menu-<version>.bin`. **In use on the test console since 15/12/2026.** Without it
+  the stock menu works as before, with the Link's address on its bottom line.
+- **The Saturn's clock from the network**: the Link knows the time (NTP, in the zone of the device that opened the
+  page) and the menu sets the console's clock with it (SMPC SETTIME) when it starts.
+- **Cheats** (`ss-agent/agent.S`, `firmware/src/cheats.cpp`): Action Replay codes per game on its sheet in the
+  page, a tick per cheat, written by the agent into the game's work RAM every frame from its start; the lists of
+  libretro-database can be looked up from the page. Achievements wait while cheats are on. **Seen on the console
+  with Daytona USA (15/12/2026): the code's value in the game's memory every frame, gone when switched off.**
+- **Time played, favourites, played lately**: the Link counts the time each game runs (seen: 80 s of Daytona USA)
+  and remembers its last start; the page shows them with a star per game.
+- **What the game is**: its sheet on the page has Wikipedia's summary and picture of it.
+- **Saves from emulators**: "+ .BUP" also takes an emulator's backup memory (Mednafen and Beetle Saturn's `.bkr`,
+  Yabause and Kronos's `bkram.bin`, a backup cartridge's `.bcr`); every save in it goes in as a `.BUP`. Checked on a
+  computer, not yet with a real emulator's file.
 - **Google Drive on the board**: an account linked, copies going up by themselves (15/12/2026).
 - **A modem for homebrew, without touching the FPGA** (`firmware/src/softuart.h`, `homebrew/coup.sh`): the NetLink's
   UART as memory the Link serves, for games built to use it. **Coup dialled its server from the console and reached
   the lobby (15/12/2026).** Retail NetLink games do not work this way.
-- **MQTT** with Home Assistant discovery (`saroolink/state`, `/unlock`, `/set/tv`, `/set/restart`; 14 entities).
+- **MQTT** with Home Assistant discovery (`saroolink/state`, `/unlock`, `/set/tv`, `/set/restart`; 15 entities).
   The messages are checked on a computer (`tools/mqtt_test.py`); not seen against a broker yet.
 - **The cartridge over the network**: the module's monitor on TCP 9039 for the project's tools
   (`SAROO_PORT=socket://saroolink.local:9039 tools/saroo.py info`).
@@ -70,7 +85,8 @@ Each line says how far it was checked.
 - **New versions from the releases on GitHub**: the Link looks at this project's newest release once a day (or when
   asked: A on the menu's Link tab, or the page's "Link firmware" block), downloads its `-ota.bin` and writes it to
   its other program slot. It restarts into it only with no game running. Off by default, switched on the page or with
-  X on the Link tab. Only the ESP32's firmware: the module and the menu on the card stay a manual install, and the
+  X on the Link tab. The menu made for that version follows onto the card (only on a card that has the Link's menu
+  already; it starts the next time the console is switched on). The module stays a manual install, and the
   SAROO's own firmware is never touched (the module only accepts 0.9, and its updates rewrite the FPGA and the boot
   loader). **Seen on the board (15/12/2026): a Link on an older version found the release, installed it and restarted
   by itself**; the look from the TV too.
@@ -148,9 +164,10 @@ A broken `mculink.bin` takes the USB port down and then only a card reader helps
 risk, go through RAM: `fw-usbtest` running → `saroo.py wdt` → `saroo.py chain mcuapp.orig.bin`; the watchdog boots
 the card's SAROO again after 32 s without talk.
 
-**The Link's menu (optional):** `make -C menu` (needs git and Docker; it fetches the SAROO's menu source at the
-revision of firmware 0.9 and patches it) leaves `menu/build/ssfirm.bin`. Keep the card's `/SAROO/ssfirm.bin` as
-`/SAROO/ssfirm_v09.bin` and copy the new one in its place; it loads at the next power-on. Undo: the original back.
+**The Link's menu (optional):** take `saroo-link-menu-<version>.bin` from the release, or build it: `make -C menu`
+(needs git and Docker; it fetches the SAROO's menu source and patches it) leaves `menu/build/ssfirm.bin`. Keep the
+card's `/SAROO/ssfirm.bin` as `/SAROO/ssfirm_v09.bin` and copy the new one in its place; it loads at the next
+power-on, and from then on the Link keeps it current. Undo: the original back.
 
 Diagnostic crumbs at `0x3800B000` (survive a reset): `[0]` hook (1 entered, 2 called the module, 3 returned),
 `[1]` the module's `f_open` (0 = found), `[2]` module (3 = USB up, 4 = thread created), `[3]` USB interrupts served.
@@ -184,8 +201,8 @@ computer, `screen /dev/cu.usbmodem<…> 115200` → `*** SAROO USB OK ***`. The 
 ## Limits
 
 - **SAROO firmware 0.9 only**: another version needs a new module.
-- **The Link's menu is built, not downloaded**: the SAROO's source has no licence, so no binary made from it is in the
-  releases.
+- **Changing discs**: the SAROO changes to a game's next disc (`multi_disc`) when its SD card is pulled out and put
+  back; the Link cannot do that for you yet (it would take a new module).
 - **Softcore only**: the console cannot be held to hardcore rules from outside, and the Link sees most frames, not all.
 - **Games that take the interrupts** and never go through the BIOS's dispatcher will not call the agent: they play,
   without achievements or pop-ups. Which games do that is not known yet.

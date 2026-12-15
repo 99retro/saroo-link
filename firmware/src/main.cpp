@@ -46,7 +46,7 @@
 #include "usb/usb_host.h"
 #include "esp_core_dump.h"
 
-const char *const LINK_VERSION = "0.2.1";
+const char *const LINK_VERSION = "0.3.0";
 static const uint16_t SAROO_VID = 0x1209, SAROO_PID = 0x0001;  // the CDC port of fw-link
 static const uint16_t BRIDGE_PORT = 9039;
 static const int USB_CHUNK = 4096;  // multiple of the bulk packet size
