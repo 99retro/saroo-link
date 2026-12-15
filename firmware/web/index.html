@@ -60,6 +60,10 @@ h2:after{content:"";flex:none;margin-left:auto;width:42px;height:9px;background:
 .lamp{display:inline-block;width:12px;height:12px;margin-right:8px;background:var(--bad);box-shadow:0 0 0 var(--u) var(--ink)}
 .lamp.on{background:var(--a)}
 .meter{height:18px;margin-top:10px;background:var(--ink);padding:var(--u)}
+.ach{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;margin-top:10px}
+.ach img{width:32px;height:32px;image-rendering:pixelated;background:var(--ink)}
+.ach.off img{filter:grayscale(1);opacity:.55}
+.ach small{display:block;color:var(--soft,#9aa)}
 .meter b{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--gold) 0 9px,transparent 9px 12px)}
 pre{margin:10px 0 0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:400 17px/1.15 var(--tx);color:#8dfc9f}
 
@@ -119,7 +123,9 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <div class="sub" id="ra-status"></div>
         <div class="meter" id="meter" hidden><b></b></div>
         <div class="sub" id="last" hidden></div>
+        <div class="sub" id="presence" hidden></div>
       </div>
+      <details id="achs" hidden><summary data-t="achs">The game's achievements</summary><div id="ach-list"></div></details>
       <p class="note"><span class="lamp" id="cart-lamp"></span><span id="cart-text"></span></p>
     </section>
 
@@ -521,6 +527,27 @@ function status(s) {
   $("ra-status").textContent = ra.status;
   $("meter").hidden = !ra.tracking || !ra.total;
   $("meter").firstChild.style.width = (ra.total ? 100 * ra.unlocked / ra.total : 0) + "%";
+  $("presence").hidden = !ra.presence;
+  $("presence").textContent = ra.presence || "";
+  $("achs").hidden = !ra.tracking;
+  const mark = ra.tracking ? ra.game + "/" + ra.unlocked + "/" + Math.floor(Date.now() / 20000) : "";
+  if (mark != status.achs_mark) {
+    status.achs_mark = mark;
+    if (ra.tracking) fetch("/api/achievements").then(r => r.json()).then(list => {
+      $("ach-list").replaceChildren(...list.map(a => {
+        const row = document.createElement("div"), img = document.createElement("img"), text = document.createElement("div"), pts = document.createElement("b");
+        row.className = "ach" + (a.unlocked ? "" : " off");
+        img.src = a.badge; img.alt = ""; img.loading = "lazy";
+        text.textContent = a.title;
+        const sub = document.createElement("small");
+        sub.textContent = a.description + (a.progress && !a.unlocked ? "  ·  " + a.progress : "");
+        text.append(sub);
+        pts.textContent = a.points;
+        row.append(img, text, pts);
+        return row;
+      }));
+    }).catch(() => 0);
+  }
   $("last").hidden = !ra.unlock.title;
   $("last").textContent = t("last") + ": " + ra.unlock.title + " (" + ra.unlock.points + ")";
   $("cart-lamp").className = "lamp" + (link.cart ? " on" : "");

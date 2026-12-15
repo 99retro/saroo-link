@@ -169,7 +169,46 @@ static void on_done(int result, const char *error_message, rc_client_t *, void *
     if (result != RC_OK) logf("ra: %s", error_message ? error_message : "request failed");
 }
 
+static String badge(const rc_client_achievement_t *a, bool locked = false) {
+    const char *url = locked && a->badge_locked_url ? a->badge_locked_url : a->badge_url;
+    return url ? String(url) : String("https://media.retroachievements.org/Badge/") + a->badge_name + (locked ? "_lock.png" : ".png");
+}
+
+static String achievements = "[]";  // the game's list for the page (under state_lock), made again after a change
+
+static void make_list() {
+    String s;
+    s.reserve(24576);  // in one go, from PSRAM: grown piece by piece it stopped at 5.6 KB with internal RAM short
+    s = "[";
+    rc_client_achievement_list_t *list = rc_client_create_achievement_list(rc, RC_CLIENT_ACHIEVEMENT_CATEGORY_PROMOTED, RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_PROGRESS);
+    for (uint32_t b = 0; list && b < list->num_buckets; b++) {
+        for (uint32_t i = 0; i < list->buckets[b].num_achievements; i++) {
+            const rc_client_achievement_t *a = list->buckets[b].achievements[i];
+            if (s.length() > 1) s += ",";
+            s += "{\"title\":" + json(a->title) + ",\"description\":" + json(a->description) + ",\"points\":" + String(a->points) +
+                 ",\"unlocked\":" + json((bool)a->unlocked) + ",\"progress\":" + json(a->measured_progress) + ",\"percent\":" + String((int)a->measured_percent) +
+                 ",\"bucket\":" + json(list->buckets[b].label) + ",\"badge\":" + json(badge(a, !a->unlocked)) + "}";
+        }
+    }
+    if (list) rc_client_destroy_achievement_list(list);
+    s += "]";
+    xSemaphoreTake(state_lock, portMAX_DELAY);
+    achievements = s;
+    xSemaphoreGive(state_lock);
+}
+
+String ra_achievements() {
+    xSemaphoreTake(state_lock, portMAX_DELAY);
+    String s = achievements;
+    xSemaphoreGive(state_lock);
+    return s;
+}
+
+static bool list_stale;  // an unlock or a step of progress: the page's list is made again outside the event
+
 static void on_event(const rc_client_event_t *event, rc_client_t *) {
+    static uint32_t progress_at, progress_id;  // a measured achievement may move every frame: one box per 20 s
+    const rc_client_leaderboard_t *lb = event->leaderboard;
     switch (event->type) {
         case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
             xSemaphoreTake(state_lock, portMAX_DELAY);
@@ -185,9 +224,47 @@ static void on_event(const rc_client_event_t *event, rc_client_t *) {
                        event->achievement->description,
                        event->achievement->badge_url ? String(event->achievement->badge_url)
                                                      : String("https://media.retroachievements.org/Badge/") + event->achievement->badge_name + ".png");
+            list_stale = true;
             break;
-        case RC_CLIENT_EVENT_GAME_COMPLETED:
+        case RC_CLIENT_EVENT_ACHIEVEMENT_CHALLENGE_INDICATOR_SHOW:  // what is being tried right now: don't get hit
+            popup_show("DESAFIO VALENDO", event->achievement->title, event->achievement->description, badge(event->achievement));
+            break;
+        case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_SHOW:
+        case RC_CLIENT_EVENT_ACHIEVEMENT_PROGRESS_INDICATOR_UPDATE:
+            list_stale = true;
+            if (event->achievement->id == progress_id && millis() - progress_at < 20000) break;
+            progress_id = event->achievement->id, progress_at = millis();
+            popup_show(String("PROGRESSO  ") + event->achievement->measured_progress, event->achievement->title, event->achievement->description, badge(event->achievement));
+            break;
+        case RC_CLIENT_EVENT_LEADERBOARD_STARTED:
+            logf("ra: leaderboard %s started", lb->title);
+            popup_show("PLACAR VALENDO", lb->title, lb->description);
+            break;
+        case RC_CLIENT_EVENT_LEADERBOARD_FAILED:
+            logf("ra: leaderboard %s failed", lb->title);
+            break;  // no box: a race lost is no news on the TV
+        case RC_CLIENT_EVENT_LEADERBOARD_SUBMITTED:
+            logf("ra: leaderboard %s: %s sent", lb->title, lb->tracker_value);
+            break;  // the box comes with the rank (SCOREBOARD), a moment later
+        case RC_CLIENT_EVENT_LEADERBOARD_SCOREBOARD: {
+            const rc_client_leaderboard_scoreboard_t *sb = event->leaderboard_scoreboard;
+            const rc_client_leaderboard_t *info = rc_client_get_leaderboard_info(rc, sb->leaderboard_id);
+            logf("ra: leaderboard %lu: %s, rank %lu of %lu", (unsigned long)sb->leaderboard_id, sb->submitted_score, (unsigned long)sb->new_rank, (unsigned long)sb->num_entries);
+            popup_show(String("PLACAR  ") + sb->new_rank + "o DE " + sb->num_entries, info ? info->title : "",
+                       String("FEZ ") + sb->submitted_score + "  MELHOR " + sb->best_score);
+            break;
+        }
+        case RC_CLIENT_EVENT_GAME_COMPLETED: {
+            const rc_client_game_t *game = rc_client_get_game_info(rc);
             logf("ra: game completed");
+            popup_show("JOGO COMPLETO", game ? game->title : "", "todas as conquistas", game && game->badge_url ? String(game->badge_url) : String());
+            break;
+        }
+        case RC_CLIENT_EVENT_DISCONNECTED:
+            logf("ra: an unlock waits for the network (it goes when it comes back)");
+            break;
+        case RC_CLIENT_EVENT_RECONNECTED:
+            logf("ra: the waiting unlocks went");
             break;
         case RC_CLIENT_EVENT_SERVER_ERROR:
             logf("ra: server error in %s: %s", event->server_error->api, event->server_error->error_message);
@@ -303,6 +380,7 @@ static bool start_game() {
     String title = pub.game;
     xSemaphoreGive(state_lock);
     game_loaded = true;
+    make_list();
     set_status(title + ": " + summary.num_unlocked_achievements + "/" + summary.num_promoted_achievements + " achievements");
     return true;
 }
@@ -334,6 +412,8 @@ static void drop_game() {
     xSemaphoreTake(state_lock, portMAX_DELAY);
     pub.game = "";
     pub.tracking = false;
+    pub.presence = "";
+    achievements = "[]";
     pub.unlocked = pub.total = pub.points = 0;
     xSemaphoreGive(state_lock);
 }
@@ -408,6 +488,16 @@ static void ra_task(void *) {
             continue;
         }
         for (int i = 0; i < 120 && !want_login && !want_logout; i++) {  // then a look at the agent again
+            if (list_stale) list_stale = false, make_list();
+            static uint32_t presence_at;
+            if (millis() - presence_at > 10000) {  // what the game says the player is doing ("Lap 2 of 3, 4th")
+                presence_at = millis();
+                char text[128] = "";
+                rc_client_get_rich_presence_message(rc, text, sizeof text);
+                xSemaphoreTake(state_lock, portMAX_DELAY);
+                pub.presence = text;
+                xSemaphoreGive(state_lock);
+            }
             if (mirror()) {
                 frame();
             } else {

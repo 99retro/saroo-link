@@ -14,7 +14,7 @@ import ui_page  # noqa: E402
 import dev_saves  # noqa: E402
 import dev_card  # noqa: E402
 
-RA = {"status": "NiGHTS into Dreams...: 12/48 achievements", "user": "someone", "game": "NiGHTS into Dreams...", "tracking": True, "unlocked": 12,
+RA = {"status": "NiGHTS into Dreams...: 12/48 achievements", "user": "someone", "game": "NiGHTS into Dreams...", "tracking": True, "presence": "Stage 3, Mystic Forest, 2nd lap", "unlocked": 12,
       "total": 48, "points": 95, "unlock": {"event_type": "unlocked", "title": "Sweet Dreams", "description": "Clear Spring Valley", "points": 5, "game": "NiGHTS into Dreams..."}}
 STATUS = {"clock": {"offset": -180, "now": "2026-12-15 17:40"}, "update": {"version": "0.2.1", "latest": "0.3.0", "newer": True, "auto": False, "state": ""}, "link": {"version": "0.2.1", "cart": True, "ip": "192.168.1.50", "rssi": -58, "memory": 180, "tv": "SAROO Link  http://192.168.1.50", "ra": RA},
           "ssid": "home", "ap": False, "saves": "327680 bytes copied", "mqtt": "192.168.1.2:1883 connected", "mqtt_host": "192.168.1.2",
@@ -40,6 +40,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(dev_saves.get(self.path), "application/json")
         elif self.path == "/api/status":
             self.send(json.dumps(STATUS), "application/json")
+        elif self.path == "/api/achievements":
+            self.send(json.dumps([{"title": "Wake Up", "description": "Finish Spring Valley", "points": 5, "unlocked": True, "progress": "", "percent": 0, "bucket": "Unlocked", "badge": "/api/cover"},
+                                  {"title": "Ideya Collector", "description": "Collect 100 blue chips", "points": 10, "unlocked": False, "progress": "62/100", "percent": 62, "bucket": "Almost There", "badge": "/api/cover"}]), "application/json")
         elif self.path == "/api/games":
             self.send(json.dumps(GAMES), "application/json")
         elif self.path == "/api/settings":

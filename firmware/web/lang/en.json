@@ -193,4 +193,5 @@
 "clock": "The Saturn's clock, set by the Link at power on",
 "clock-here": "Use this device's time zone",
 "clock-unset": "no time zone yet",
-"clock-wait": "waiting for the network's time" }
+"clock-wait": "waiting for the network's time",
+"achs": "The game's achievements" }

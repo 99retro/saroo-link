@@ -667,6 +667,7 @@ void setup() {
     web.on("/", HTTP_GET, page_home);
     web.on("/api/status", HTTP_GET, api_status);
     web.on("/api/games", HTTP_GET, api_games);
+    web.on("/api/achievements", HTTP_GET, [] { web.send(200, "application/json", ra_achievements()); });
     web.on("/wifi", HTTP_POST, page_wifi);
     web.on("/ra", HTTP_POST, page_ra);
     web.on("/mqtt", HTTP_POST, page_mqtt);

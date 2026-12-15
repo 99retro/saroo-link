@@ -5,7 +5,7 @@
 #include "json.h"
 
 struct RaState {
-    String status, user, game;
+    String status, user, game, presence;  // presence: the game's own line of what is going on (rich presence)
     bool tracking = false;
     uint32_t unlocked = 0, total = 0, points = 0, unlocks = 0;  // unlocks: achievements unlocked since power on
     String unlock_title, unlock_description;
@@ -21,7 +21,7 @@ inline String unlock_json(const RaState &ra) {
 }
 
 inline String ra_state_json(const RaState &ra) {
-    return String("{\"status\":") + json(ra.status) + ",\"user\":" + json(ra.user) + ",\"game\":" + json(ra.game) + ",\"tracking\":" + json(ra.tracking) +
+    return String("{\"status\":") + json(ra.status) + ",\"user\":" + json(ra.user) + ",\"game\":" + json(ra.game) + ",\"tracking\":" + json(ra.tracking) + ",\"presence\":" + json(ra.presence) +
            ",\"unlocked\":" + number(ra.unlocked) + ",\"total\":" + number(ra.total) + ",\"points\":" + number(ra.points) + ",\"unlock\":" + unlock_json(ra) + "}";
 }
 
@@ -47,6 +47,7 @@ inline String discovery_json(const String &id, const String &base, const String 
         part("unlocked", "sensor", "Achievements unlocked", value("value_json.ra.unlocked") + ",\"stat_cla\":\"measurement\",\"ic\":\"mdi:trophy\"") + "," +
         part("total", "sensor", "Achievements total", value("value_json.ra.total") + ",\"ic\":\"mdi:trophy-outline\"") + "," +
         part("points", "sensor", "Points", value("value_json.ra.points") + ",\"stat_cla\":\"measurement\",\"ic\":\"mdi:star\"") + "," +
+        part("presence", "sensor", "In the game", value("value_json.ra.presence") + ",\"ic\":\"mdi:message-text-outline\"") + "," +
         part("last", "sensor", "Last achievement", value("value_json.ra.unlock.title") + ",\"ic\":\"mdi:trophy-award\"") + "," +
         part("account", "sensor", "RetroAchievements account", value("value_json.ra.user") + ",\"ic\":\"mdi:account\"" + diagnostic) + "," +
         part("memory", "sensor", "Free memory", value("value_json.memory") + ",\"unit_of_meas\":\"kB\",\"dev_cla\":\"data_size\",\"stat_cla\":\"measurement\"" + diagnostic) + "," +
