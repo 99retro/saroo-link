@@ -118,8 +118,11 @@ static bool download(const String &url, const char *what, bool keep) {
     config.user_agent = name;
     config.timeout_ms = 20000;
     config.crt_bundle_attach = esp_crt_bundle_attach;
-    config.buffer_size = 4096;     // GitHub sends the download on to a signed address of many hundreds of letters:
-    config.buffer_size_tx = 4096;  // it has to fit a header coming and the request going
+    // GitHub sends the download on to a signed address of many hundreds of letters: it has to fit a header coming
+    // and the request going. 8192 and not 4096: what malloc gives up to 4096 bytes is internal RAM, of which TLS
+    // and the flash writer leave next to nothing (seen: down to 1 KB, the download dead at 1.2 MB); more is PSRAM.
+    config.buffer_size = 8192;
+    config.buffer_size_tx = 8192;
     config.event_handler = on_firmware;
     config.user_data = &d;
     esp_http_client_handle_t http = esp_http_client_init(&config);
@@ -127,13 +130,14 @@ static bool download(const String &url, const char *what, bool keep) {
     int status = esp_http_client_get_status_code(http);
     esp_http_client_cleanup(http);
     bool ok = err == ESP_OK && status == 200 && d.begun && !d.failed && (!d.total || d.got == d.total);
-    if (keep && d.begun && !(ok && Update.end(true))) {
+    if (keep && ok && !Update.end(true)) {
         String why = Update.errorString();
         Update.abort();
         say(String(what) + ": not installed (" + why + ")");
         return false;
     }
-    if (!ok) say(String(what) + ": the download failed (error " + String((int)err) + ", status " + String(status) + ", " + String((unsigned)d.got) + " bytes" + (d.begun || !d.got ? "" : ", not a firmware") + ")");
+    if (keep && d.begun && !ok) Update.abort();
+    if (!ok) say(String(what) + ": the download failed (error " + String((int)err) + ", status " + String(status) + ", " + String((unsigned)d.got) + " bytes" + (d.begun || !d.got ? "" : ", not a firmware") + (d.failed && d.begun ? String(", ") + Update.errorString() : String()) + ", memory down to " + String((unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024) + " KB)");
     else if (!keep) say(String(what) + ": the download works (" + String((unsigned)d.got) + " bytes), nothing installed");
     return ok;
 }
@@ -159,7 +163,8 @@ static bool quiet() { return !cart_ready || (menu_link_there() ? menu_link_alive
 
 void update_turn() {
     static uint32_t next_look = 60000;
-    static bool tried;  // one try by itself per start: a release that does not install is not fetched over and over
+    static uint8_t tries;  // by itself: three tries per start, ten minutes apart; a release that does not install
+    static uint32_t next_try;  // is not fetched over and over
     if (!lock) return;
     if (installed) {
         if (quiet()) link_restart("update: new firmware installed");
@@ -173,7 +178,7 @@ void update_turn() {
     }
     if (want_try) want_try = false, install(false);
     bool go = want_install;
-    if (!go && automatic && !tried && quiet() && update_view().newer) go = tried = true;
+    if (!go && automatic && tries < 3 && (int32_t)(millis() - next_try) >= 0 && quiet() && update_view().newer) go = true, tries++, next_try = millis() + 600000;
     if (go) want_install = false, install(true);
 }
 

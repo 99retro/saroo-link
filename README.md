@@ -72,8 +72,8 @@ Each line says how far it was checked.
   its other program slot. It restarts into it only with no game running. Off by default, switched on the page or with
   X on the Link tab. Only the ESP32's firmware: the module and the menu on the card stay a manual install, and the
   SAROO's own firmware is never touched (the module only accepts 0.9, and its updates rewrite the FPGA and the boot
-  loader). Tested: the look and a whole download against GitHub, an install from a local server, and the look
-  from the TV.
+  loader). **Seen on the board (15/12/2026): a Link on an older version found the release, installed it and restarted
+  by itself**; the look from the TV too.
 - **NetLink, not playable**: the modem's 16550 UART as an FPGA block (`fpga/`), the module's `net` command, the AT
   modem and the line over TCP (`firmware/src/modem.h`, `netlink.h`). Two simulated Saturns call each other through
   that code, and it talks to the Kronos emulator's NetLink both ways. It only runs after a new bitstream is written to
