@@ -203,10 +203,10 @@ static void cover_piece() {
 
 void covers_begin(WebServer &server) {
     web = &server;
-    // The upload callback only where a file comes: the WebServer calls it for any other body too (DELETE: a "raw"
-    // one), and upload() there is a null pointer.
+    // GET and DELETE first, with no upload callback: the WebServer calls it for a DELETE's body too (as "raw") and
+    // upload() is a null pointer there. PUT and POST fall to the last one: a file is only taken by a handler that
+    // answers POST.
     server.on("/api/cover", HTTP_GET, api_cover);
     server.on("/api/cover", HTTP_DELETE, api_cover);
-    server.on("/api/cover", HTTP_PUT, api_cover, cover_piece);
-    server.on("/api/cover", HTTP_POST, api_cover, cover_piece);
+    server.on("/api/cover", HTTP_ANY, api_cover, cover_piece);
 }
