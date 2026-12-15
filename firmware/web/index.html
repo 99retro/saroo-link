@@ -434,6 +434,18 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <div><p class="note" id="g-cover-note"></p>
           <label class="btn"><i class="c"></i><span data-t="cover-pick">Change the cover</span><input type="file" id="g-cover-file" accept="image/*" hidden></label>
           <button class="btn" id="g-cover-none" type="button"><i class="b"></i><span data-t="cover-none">No cover</span></button></div></div>
+      <div id="g-cheats" hidden>
+        <label data-t="cheats" for="g-codes">Cheats (Action Replay codes)</label>
+        <div id="g-cheat-list"></div>
+        <textarea class="few" id="g-codes" spellcheck="false" autocapitalize="off" placeholder="Infinite time&#10;1607EAAE 0318"></textarea>
+        <div class="acts">
+          <button class="btn" id="g-cheats-save" type="button"><i></i><span data-t="cheats-save">Use them</span></button>
+          <button class="btn" id="g-cheats-find" type="button"><i class="c"></i><span data-t="cheats-find">Look them up</span></button>
+        </div>
+        <div class="pick" id="g-cheats-pick" hidden><select id="g-cheats-from"></select></div>
+        <p class="note" id="g-cheats-note"></p>
+        <p class="note" data-t="cheats-about"></p>
+      </div>
       <p class="note" id="sheet-note"></p>
       <div class="acts">
         <button class="btn" id="g-save" type="button"><i></i><span data-t="save">Save</span></button>
@@ -820,6 +832,23 @@ function wav_header(bytes) {
     .forEach(([at, value]) => head.setUint32(at, value, true));
   return new Uint8Array(head.buffer);
 }
+// Cheats as the game's sheet shows them (firmware/src/cheats.cpp keeps the text): blocks of a name and its codes;
+// one switched off has "# " in front of each of its lines, which the Link reads as off.
+const CODE = /[0-9A-Fa-f]{8}[ :+]?[0-9A-Fa-f]{4}/;
+function cheat_blocks(text) {
+  const blocks = [];
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const off = /^\s*#/.test(raw), line = raw.replace(/^\s*#\s?/, "").trim(), code = CODE.test(line);
+    if (!code || !blocks.length) blocks.push({name: line, lines: [], codes: 0, off: true});
+    const b = blocks[blocks.length - 1];
+    b.lines.push(line);
+    b.codes += code;
+    if (code) b.off = b.off && off;  // on when any of its codes is: the Link writes the codes, not the names
+  }
+  return blocks;
+}
+const cheat_text = blocks => blocks.map(b => b.lines.map(l => (b.off ? "# " : "") + l).join("\n")).join("\n");
 /*</pure>*/
 
 // ponytail: a guess, for saying how long something will take before it starts; nobody has measured the real
@@ -1013,7 +1042,78 @@ function game_open(game) {
   $("sheet-note").textContent = card.ok ? "" : t("card-wait");
   $("sheet").showModal();
   cover_show(game);
+  cheats_show(game);
 }
+
+// ---- its cheats (cheat_blocks above)
+
+
+function cheat_list() {
+  const blocks = cheat_blocks($("g-codes").value), box = $("g-cheat-list");
+  box.textContent = "";
+  for (const b of blocks.filter(b => b.codes)) {
+    const l = document.createElement("label"), c = document.createElement("input"), s = document.createElement("span");
+    l.className = "check";
+    c.type = "checkbox";
+    c.checked = !b.off;
+    c.onchange = () => { b.off = !c.checked; $("g-codes").value = cheat_text(blocks); };
+    s.textContent = b.name;
+    l.append(c, s);
+    box.appendChild(l);
+  }
+}
+
+async function cheats_show(game) {
+  $("g-cheats").hidden = !game.md5;
+  $("g-cheats-pick").hidden = true;
+  $("g-codes").value = "";
+  $("g-cheats-note").textContent = "";
+  cheat_list();
+  if (!game.md5) return;
+  try {
+    const text = await (await ask("/api/cheats?md5=" + game.md5)).text();
+    if (sheet_game == game) $("g-codes").value = text, cheat_list();
+  } catch (e) { $("g-cheats-note").textContent = why(e); }
+}
+
+$("g-codes").oninput = cheat_list;
+$("g-cheats-save").onclick = async () => {
+  try {
+    $("g-cheats-note").textContent = await (await ask("/cheats", {method: "POST", body: new URLSearchParams({md5: sheet_game.md5, codes: $("g-codes").value})})).text();
+  } catch (e) { $("g-cheats-note").textContent = why(e); }
+};
+
+// Lists people made: libretro-database's (CC-BY-SA 4.0), read by this browser straight from GitHub.
+const CHT = "libretro/libretro-database", CHT_DIR = "cht/Sega%20-%20Saturn";
+let cht_names;
+const cht_words = s => s.toLowerCase().replace(/\(.*?\)|\[.*?\]|\.cht$/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+$("g-cheats-find").onclick = async () => {
+  $("g-cheats-note").textContent = t("cheats-looking");
+  try {
+    cht_names = cht_names || (await (await ask("https://api.github.com/repos/" + CHT + "/contents/" + CHT_DIR)).json()).map(f => f.name);
+  } catch (e) { return $("g-cheats-note").textContent = t("cheats-offline"); }
+  const want = cht_words(sheet_game.name), hits = cht_names.filter(n => cht_words(n) && (cht_words(n).includes(want) || want.includes(cht_words(n))));
+  const pick = $("g-cheats-from");
+  pick.textContent = "";
+  for (const n of ["", ...hits]) pick.add(new Option(n ? n.replace(/\.cht$/, "") : "-", n));
+  $("g-cheats-pick").hidden = !hits.length;
+  $("g-cheats-note").textContent = hits.length ? t("cheats-pick") : t("cheats-none");
+};
+$("g-cheats-from").onchange = async () => {
+  const name = $("g-cheats-from").value;
+  if (!name) return;
+  try {
+    const cht = await (await ask("https://raw.githubusercontent.com/" + CHT + "/master/" + CHT_DIR + "/" + encodeURIComponent(name))).text(), got = {};
+    for (const m of cht.matchAll(/^cheat(\d+)_(desc|code)\s*=\s*"([^"]*)"/gm)) (got[m[1]] = got[m[1]] || {})[m[2]] = m[3];
+    const blocks = Object.values(got).filter(c => c.code).map(c => ({
+      name: c.desc || "?", off: true, codes: 1,
+      lines: [c.desc || "?", ...(c.code.match(/[0-9A-Fa-f]{8}\+[0-9A-Fa-f]{4}/g) || []).map(x => x.replace("+", " "))]}));
+    const mine = $("g-codes").value.trim();
+    $("g-codes").value = (mine ? mine + "\n" : "") + cheat_text(blocks);
+    cheat_list();
+    $("g-cheats-note").textContent = t("cheats-got").replace("%s", blocks.length);
+  } catch (e) { $("g-cheats-note").textContent = t("cheats-offline"); }
+};
 
 // ---- its cover in /SAROO/cover.bin (firmware/src/covers.cpp): 128x128, 255 colours, from the next power-on
 

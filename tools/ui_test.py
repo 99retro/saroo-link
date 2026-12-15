@@ -20,6 +20,14 @@ DRIVER = r"""
 const fs = require("fs"), assert = require("assert");
 const [config, out] = [fs.readFileSync(process.argv[2]), process.argv[3]];
 
+// cheats: a name and its codes make a block; off is "# " on each of its lines; text with neither comes back as it was
+const cheats = "Master Code\nF6000914 C305\nInfinite Time\n# 1607EAAE 0318\nLaps\n0604805A 0010\n";
+const blocks = cheat_blocks(cheats);
+assert.deepEqual(blocks.map(b => [b.name, b.codes, b.off]), [["Master Code", 1, false], ["Infinite Time", 1, true], ["Laps", 1, false]]);
+blocks[2].off = true;
+assert.equal(cheat_text(blocks), "Master Code\nF6000914 C305\n# Infinite Time\n# 1607EAAE 0318\n# Laps\n# 0604805A 0010");
+assert(cheat_blocks("# Laps\n# 0604805A 0010")[0].off);
+
 // saroocfg.txt: there and back
 const [text, utf8] = text_of(config);
 let lines = cfg_split(text);

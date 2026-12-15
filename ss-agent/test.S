@@ -140,9 +140,11 @@ _start:
 	put	ctl+ENABLED, 1		! game without a stock handler
 	put	ctl+RUNNING, 1		! left over from a game that froze, through a RESET
 	put	ctl+48, 1
+	put	ctl+60, 1		! cheats left on by the last game
 	put	pend+84, 1
 	li	0x06002020, r4
 	call	launch
+	expect	72, ctl+60, 0
 	expect	61, ctl+RUNNING, 0
 	expect	62, ctl+48, 0
 	expect	63, pend+84, 0
@@ -312,6 +314,18 @@ _start:
 7:	.long	0x020065b8
 1:	expect	68, ctl+DONE, 11
 	expect	69, pend, 0
+	put	cheats, 0x10000000+cheat_w	! the cheats: 16 bits, 8 bits, a type not known (skipped), the end
+	put	cheats+4, 0xffff1234
+	put	cheats+8, 0x30000002+cheat_w
+	put	cheats+12, 0x56
+	put	cheats+16, 0x50000003+cheat_w
+	put	cheats+20, 0x77
+	put	cheats+24, 0
+	irq				! off: nothing written
+	expect	70, cheat_w, 0
+	put	ctl+60, 1
+	irq
+	expect	71, cheat_w, 0x12345600
 	mov	#0, r4
 	mov	#1, r3
 	trapa	#0x11
@@ -426,6 +440,7 @@ patched:	.long 0
 old_calls:	.long 0
 hook_calls:	.long 0
 fake_handler:	.long 0
+cheat_w:	.long 0
 ram:	.byte 0x11, 0x22, 0x33, 0x44, 0x55
 	.space 95
 	.byte 0xaa, 0xbb, 0xcc

@@ -46,6 +46,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path == "/api/achievements":
             self.send(json.dumps([{"title": "Wake Up", "description": "Finish Spring Valley", "points": 5, "unlocked": True, "progress": "", "percent": 0, "bucket": "Unlocked", "badge": "/api/cover"},
                                   {"title": "Ideya Collector", "description": "Collect 100 blue chips", "points": 10, "unlocked": False, "progress": "62/100", "percent": 62, "bucket": "Almost There", "badge": "/api/cover"}]), "application/json")
+        elif self.path.startswith("/api/cheats"):
+            self.send("Infinite Night Time\n1602A2B4 0E10\nMax Score\n# 1602A2C0 FFFF\n", "text/plain; charset=utf-8")
         elif self.path == "/api/played":
             self.send(json.dumps(PLAYED), "application/json")
         elif self.path == "/api/games":

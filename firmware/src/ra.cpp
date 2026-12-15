@@ -26,6 +26,7 @@
 #include "popup.h"
 #include "ra.h"
 #include "played.h"
+#include "cheats.h"
 #include "menu_link.h"
 #include "rc_client.h"
 
@@ -361,7 +362,6 @@ static bool start_game() {
     md5.begin();
     md5.add(ip, sizeof ip);
     md5.calculate();
-    played_start(md5.toString());
     int result = RC_NO_RESPONSE;
     rc_client_begin_load_game(rc, md5.toString().c_str(), on_done, &result);
     if (result != RC_OK && result != RC_NO_GAME_LOADED) {  // no answer (network, memory for TLS): the game may be known
@@ -431,9 +431,34 @@ static void frame() {
     in_frame = false;
 }
 
+// Every game that starts, logged in or not: its time played and its cheats. Quiet (no status): the agent's
+// control block read as it is, and the game's header through it.
+static void watch_launch() {
+    static uint32_t known = 0xFFFFFFFF;
+    uint8_t ctl[28], ip[512];
+    if (!cart_ready || !cart_take(2000)) return;
+    bool there = cart_read(AGENT_MCU + CTL, ctl, sizeof ctl) && !memcmp(ctl, "SLAG", 4);
+    cart_give();
+    uint32_t n = be32(ctl + CTL_LAUNCHES - CTL);
+    if (!there || n == known) return;
+    if (n && !ra_ram(0x06002000, ip, sizeof ip)) return;  // not answering yet: the next time round
+    known = n;
+    String hash;
+    if (n && !memcmp(ip, "SEGA SEGASATURN ", 16)) {
+        MD5Builder md5;
+        md5.begin();
+        md5.add(ip, sizeof ip);
+        md5.calculate();
+        hash = md5.toString();
+        played_start(hash);
+    }
+    cheats_start(hash);
+}
+
 static void ra_task(void *) {
     uint32_t launches = 0xFFFFFFFF, seen, next_login = 0;
     for (;;) {
+        watch_launch();
         if (want_logout || want_login) {
             xSemaphoreTake(state_lock, portMAX_DELAY);
             String user = want_user, password = want_password;
@@ -499,6 +524,11 @@ static void ra_task(void *) {
                 xSemaphoreTake(state_lock, portMAX_DELAY);
                 pub.presence = text;
                 xSemaphoreGive(state_lock);
+            }
+            if (cheats_on()) {  // achievements are not for a game with cheats in it: they wait
+                rc_client_idle(rc);
+                delay(200);
+                break;
             }
             if (mirror()) {
                 frame();

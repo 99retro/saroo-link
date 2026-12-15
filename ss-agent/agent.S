@@ -37,6 +37,7 @@
 	.equ HOOK_ON,  48	! the MCU side has something of its own to run in here (the pop-up painter, ss-popup):
 	.equ HOOK,     52	! its address goes in first and HOOK_ON after
 	.equ RUNNING,  56	! deferred is doing the work (the hook and the copy)
+	.equ CHEATS,   60	! 1: the codes at `cheats` are written on every call (the Link clears it to change them)
 	.equ DEFERS,   64	! diagnosis: deferrals made, work runs started (RUNS) and finished (ENDS)
 	.equ RUNS,     68
 	.equ ENDS,     76
@@ -47,7 +48,7 @@
 	.endif
 
 	.section .text
-	.global launch, agent, agent_chain, setuint, tramp40, tramp41, ctl, pend, list, snap, deferred
+	.global launch, agent, agent_chain, setuint, tramp40, tramp41, ctl, pend, cheats, list, snap, deferred
 launch:				! r4 = product id string, passed through
 	mov.l	.ctl, r3
 	mov.l	.patch_game, r1
@@ -75,6 +76,7 @@ launch:				! r4 = product id string, passed through
 	mov	#0, r2			! a new game: nothing of the last one is still on its way. A RESET does not clear
 	mov.l	r2, @(HOOK_ON, r3)	! this memory: a deferral cut off by a freeze left RUNNING set, and every one
 	mov.l	r2, @(RUNNING, r3)	! after it skipped the work (13/12/2026: no copies, no reset, after a RESET)
+	mov.l	r2, @(CHEATS, r3)	! the last game's cheats are not this one's: the Link puts this one's back
 	mov.l	.pend, r1
 	mov	#PENDS, r0
 4:	mov.l	r2, @r1
@@ -154,7 +156,34 @@ agent:				! keeps every register; the work itself is done after the interrupt (d
 	mov.l	@(CALLS, r1), r0
 	add	#1, r0
 	mov.l	r0, @(CALLS, r1)
-	mov.l	@(HOOK_ON, r1), r0	! 0 or 1: the two halves the bus carries differ in one only, so it is never read
+	mov.l	@(CHEATS, r1), r0	! the cheats: a few writes, done right here as an Action Replay does in its
+	tst	r0, r0			! interrupt. A code is (type << 28 | address, value): type 1 writes the value's
+	bt	0f			! low 16 bits, 3 its low 8, any other is skipped; a code of 0 ends the list. The
+	mov.l	r4, @-r15		! Link writes only even addresses for type 1 (an odd one would be an address
+	mov.l	.cheats, r2		! error) and only addresses in work RAM.
+1:	mov.l	@r2+, r3
+	mov.l	@r2+, r4
+	tst	r3, r3
+	bt	3f
+	mov	r3, r0
+	shlr16	r0
+	shlr8	r0
+	shlr2	r0
+	shlr2	r0			! r0: the type
+	shll2	r3
+	shll2	r3
+	shlr2	r3
+	shlr2	r3			! r3: the address
+	cmp/eq	#1, r0
+	bf	2f
+	bra	1b
+	mov.w	r4, @r3
+2:	cmp/eq	#3, r0
+	bf	1b
+	bra	1b
+	mov.b	r4, @r3
+3:	mov.l	@r15+, r4
+0:	mov.l	@(HOOK_ON, r1), r0	! 0 or 1: the two halves the bus carries differ in one only, so it is never read
 	tst	r0, r0			! half written (an address would be)
 	bf	1f
 	mov.l	@(REQ, r1), r2
@@ -348,6 +377,7 @@ deferred:			! in the code the interrupt stopped, at its level, every interrupt f
 .snap:		.long snap + THROUGH
 .deferred:	.long deferred
 .pend:		.long pend + THROUGH
+.cheats:	.long cheats + THROUGH
 .tramp_ret:	.long tramp_ret
 .run_cheat_ret:	.long 0x020065c4	! ssfirm v0.9: in RUN_CHEAT, right after its call to us
 .stale:		.word 240	! calls (~2 s at Daytona's 120 a second)
@@ -358,6 +388,8 @@ ctl:	.ascii "SLAG"
 	.long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	.org 0x500
 pend:	.space	PENDS * 12
+	.org 0x600
+cheats:	.long 0, 0		! (code, value) pairs, up to 0xA00 bytes of them (319 codes and the 0 that ends them)
 	.org 0x1000
 list:	.long 0, 0		! (address, length) pairs, up to 0x1000 bytes of them
 	.org 0x2000

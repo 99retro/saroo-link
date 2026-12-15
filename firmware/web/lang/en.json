@@ -196,4 +196,13 @@
 "clock-wait": "waiting for the network's time",
 "achs": "The game's achievements",
   "fav": "Favourite",
-  "recent": "Played lately:" }
+  "recent": "Played lately:",
+  "cheats": "Cheats (Action Replay codes)",
+  "cheats-save": "Use them",
+  "cheats-find": "Look them up",
+  "cheats-about": "Ticked cheats go into the game while it runs, every frame, from its start; saved for the next time too. Its achievements wait while cheats are on. Lists from libretro-database (CC-BY-SA 4.0), most of them untested on a real Saturn.",
+  "cheats-looking": "looking...",
+  "cheats-offline": "GitHub did not answer (this device needs the internet)",
+  "cheats-pick": "pick the list for this disc:",
+  "cheats-none": "no list with this game's name",
+  "cheats-got": "%s cheats added, all off: tick the ones you want and press Use them" }

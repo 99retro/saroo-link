@@ -40,6 +40,7 @@
 #include "fwupdate.h"
 #include "ra.h"
 #include "played.h"
+#include "cheats.h"
 #include "saves.h"
 #include "ui.h"
 #include "usb/usb_host.h"
@@ -675,6 +676,8 @@ void setup() {
         if (!played_fav(web.arg("md5"), web.arg("fav") == "1")) return web.send(400, "text/plain", "no such game");
         done();
     });
+    web.on("/api/cheats", HTTP_GET, [] { web.send(200, "text/plain; charset=utf-8", cheats_get(web.arg("md5"))); });
+    web.on("/cheats", HTTP_POST, [] { web.send(200, "text/plain; charset=utf-8", cheats_set(web.arg("md5"), web.arg("codes"))); });
     web.on("/api/achievements", HTTP_GET, [] { web.send(200, "application/json", ra_achievements()); });
     web.on("/wifi", HTTP_POST, page_wifi);
     web.on("/ra", HTTP_POST, page_ra);

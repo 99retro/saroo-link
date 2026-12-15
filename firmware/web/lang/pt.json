@@ -196,4 +196,13 @@
 "clock-wait": "esperando a hora da rede",
 "achs": "As conquistas do jogo",
   "fav": "Favorito",
-  "recent": "Jogados por último:" }
+  "recent": "Jogados por último:",
+  "cheats": "Trapaças (códigos Action Replay)",
+  "cheats-save": "Usar",
+  "cheats-find": "Procurar",
+  "cheats-about": "As marcadas entram no jogo enquanto ele roda, a cada quadro, desde o começo; ficam guardadas para a próxima vez. As conquistas esperam enquanto houver trapaça ligada. Listas da libretro-database (CC-BY-SA 4.0), a maioria nunca testada num Saturn de verdade.",
+  "cheats-looking": "procurando...",
+  "cheats-offline": "o GitHub não respondeu (este aparelho precisa de internet)",
+  "cheats-pick": "escolha a lista deste disco:",
+  "cheats-none": "nenhuma lista com o nome deste jogo",
+  "cheats-got": "%s trapaças adicionadas, todas desligadas: marque as que quiser e toque em Usar" }
