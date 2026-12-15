@@ -469,12 +469,47 @@ static String usb_json() {
 #endif
 }
 
+static String clock_json();
 static void api_status() {
     xSemaphoreTake(log_lock, portMAX_DELAY);
     String log = logbuf;
     xSemaphoreGive(log_lock);
     web.send(200, "application/json", "{\"link\":" + link_state() + ",\"ssid\":" + json(WiFi.SSID()) + ",\"ap\":" + json((bool)setup_ap) + ",\"saves\":" + json(saves_note) +
-                                          ",\"mqtt\":" + json(mqtt_status()) + ",\"mqtt_host\":" + json(mqtt_host()) + ",\"files\":" + json((bool)cart_files_ok()) + ",\"uptime\":" + String(millis() / 1000) + ",\"update\":" + update_json() + ",\"usb\":" + usb_json() + ",\"netlink\":" + netlink_json() + ",\"cart_info\":" + json(cart_info) + ",\"log\":" + json(log) + "}");
+                                          ",\"mqtt\":" + json(mqtt_status()) + ",\"mqtt_host\":" + json(mqtt_host()) + ",\"files\":" + json((bool)cart_files_ok()) + ",\"uptime\":" + String(millis() / 1000) + ",\"update\":" + update_json() + ",\"clock\":" + clock_json() + ",\"usb\":" + usb_json() + ",\"netlink\":" + netlink_json() + ",\"cart_info\":" + json(cart_info) + ",\"log\":" + json(log) + "}");
+}
+
+// ---------------------------------------------------------------- the clock
+static void done();
+static String clock_json();
+static int clock_offset = CLOCK_UNSET;
+
+int link_offset() { return clock_offset; }
+
+bool link_time(struct tm &out) {
+    time_t now = time(nullptr);
+    if (now < 1700000000 || clock_offset == CLOCK_UNSET) return false;  // NTP has not answered yet, or no zone
+    now += (time_t)clock_offset * 60;
+    gmtime_r(&now, &out);
+    return true;
+}
+
+static String clock_json() {
+    struct tm t;
+    char now[24] = "";
+    if (link_time(t)) strftime(now, sizeof now, "%Y-%m-%d %H:%M", &t);
+    return "{\"offset\":" + (clock_offset == CLOCK_UNSET ? String("null") : String(clock_offset)) + ",\"now\":" + json(now) + "}";
+}
+
+static void page_clock() {  // offset: minutes east of UTC, as the browser that sends it sees its own zone
+    int offset = web.arg("offset").toInt();
+    if (!web.hasArg("offset") || offset < -14 * 60 || offset > 14 * 60) return web.send(400, "text/plain", "offset: minutes east of UTC");
+    clock_offset = offset;
+    Preferences prefs;
+    prefs.begin("clock");
+    prefs.putInt("offset", offset);
+    prefs.end();
+    logf("clock: UTC%+d:%02d", offset / 60, abs(offset) % 60);
+    done();
 }
 
 static void api_games() { web.send(200, "application/json", games_json()); }
@@ -615,6 +650,13 @@ void setup() {
     } else {
         logf("wifi: %s %s", ssid.c_str(), WiFi.localIP().toString().c_str());
     }
+    {
+        Preferences prefs;
+        prefs.begin("clock", true);
+        clock_offset = prefs.getInt("offset", CLOCK_UNSET);
+        prefs.end();
+    }
+    configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");  // UTC; the zone is ours (link_time), not the C library's
     MDNS.begin("saroolink");
     MDNS.addService("http", "tcp", 80);
     ArduinoOTA.setHostname("saroolink");
@@ -629,6 +671,7 @@ void setup() {
     web.on("/ra", HTTP_POST, page_ra);
     web.on("/mqtt", HTTP_POST, page_mqtt);
     web.on("/netlink", HTTP_POST, page_netlink);
+    web.on("/clock", HTTP_POST, page_clock);
     web.on("/saves", HTTP_POST, page_saves);
     web.on("/popup", HTTP_POST, page_popup);
     web.on("/saturn", HTTP_POST, page_saturn);

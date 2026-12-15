@@ -189,4 +189,8 @@
 "fw-same": "up to date (%s is the newest)",
 "fw-newer": "%s is out",
 "fw-auto": "Install new versions by itself",
-"fw-note": "New versions come from the project's releases on GitHub. The Link looks once a day and never restarts in the middle of a game: it waits for the SAROO's menu. This is the Link's own firmware (the ESP32); the SAROO's files on the card are not touched." }
+"fw-note": "New versions come from the project's releases on GitHub. The Link looks once a day and never restarts in the middle of a game: it waits for the SAROO's menu. This is the Link's own firmware (the ESP32); the SAROO's files on the card are not touched.",
+"clock": "The Saturn's clock, set by the Link at power on",
+"clock-here": "Use this device's time zone",
+"clock-unset": "no time zone yet",
+"clock-wait": "waiting for the network's time" }

@@ -59,7 +59,10 @@ struct mail {
 	uint32_t flags, rssi, ra_points, ra_games, games_total;
 	char version[16], ssid[36], ip[16], clock[8], ra_user[32], latest[16];  // latest: the newest release, "" if not known
 	uint32_t update;
-	uint8_t pad2[0x400 - 0x294];
+	// 0x294 the time, for the console's clock (SMPC SETTIME's seven bytes: year in BCD as two, weekday << 4 | month,
+	// day, hour, minute, second in BCD) and now_ok = 1 once the Link knows it. Outside the sum that redraws.
+	uint8_t now[7], now_ok;
+	uint8_t pad2[0x400 - 0x29C];
 	// 0x400 networks found by the last scan
 	uint32_t nnets;
 	struct mail_net nets[MAIL_NETS];

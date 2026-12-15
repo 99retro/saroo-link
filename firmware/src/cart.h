@@ -20,6 +20,11 @@ void cart_files_pause(uint32_t ms);  // a game is about to be started: no file c
 // What the web page does, for the SAROO Link's menu on the TV (menu_link.cpp): a restart (a new network saved),
 // the card's saves copied to the Link (the answer is what the page shows: "1234 bytes copied", ...).
 void link_restart(const char *why);
+// The time, from the network (NTP), in the zone the web page said: false until it is known. The offset is in
+// minutes east of UTC (-180 for Brasília); CLOCK_UNSET until a page set it.
+const int CLOCK_UNSET = -100000;
+bool link_time(struct tm &out);
+int link_offset();
 String link_copy_saves();
 
 // The monitor's commands (monitor_proto.h).

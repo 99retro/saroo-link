@@ -16,7 +16,7 @@ import dev_card  # noqa: E402
 
 RA = {"status": "NiGHTS into Dreams...: 12/48 achievements", "user": "someone", "game": "NiGHTS into Dreams...", "tracking": True, "unlocked": 12,
       "total": 48, "points": 95, "unlock": {"event_type": "unlocked", "title": "Sweet Dreams", "description": "Clear Spring Valley", "points": 5, "game": "NiGHTS into Dreams..."}}
-STATUS = {"update": {"version": "0.2.1", "latest": "0.3.0", "newer": True, "auto": False, "state": ""}, "link": {"version": "0.2.1", "cart": True, "ip": "192.168.1.50", "rssi": -58, "memory": 180, "tv": "SAROO Link  http://192.168.1.50", "ra": RA},
+STATUS = {"clock": {"offset": -180, "now": "2026-12-15 17:40"}, "update": {"version": "0.2.1", "latest": "0.3.0", "newer": True, "auto": False, "state": ""}, "link": {"version": "0.2.1", "cart": True, "ip": "192.168.1.50", "rssi": -58, "memory": 180, "tv": "SAROO Link  http://192.168.1.50", "ra": RA},
           "ssid": "home", "ap": False, "saves": "327680 bytes copied", "mqtt": "192.168.1.2:1883 connected", "mqtt_host": "192.168.1.2",
           "netlink": {"fpga": False, "state": "idle", "peer": "", "port": 1337},
           "cart_info": "FPGA  : 5253 1205\nlink  : stock v0.9 + module\nagent : in place (1), games started 1, snapshots 5121",

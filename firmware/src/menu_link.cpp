@@ -122,9 +122,9 @@ static bool put_qr(uint32_t off, const String &text) {
 }
 
 static void put_state(bool force) {
-    static uint8_t last[0x94];
+    static uint8_t last[0x9C];
     static String last_url = "-", last_user = "-";
-    uint8_t s[0x94] = {};
+    uint8_t s[0x9C] = {};
     auto at = [&](uint32_t off) { return s + off - OFF(flags); };
     RaState ra = ra_state();
     bool wifi = WiFi.status() == WL_CONNECTED, ap = WiFi.getMode() & WIFI_AP;
@@ -139,7 +139,15 @@ static void put_state(bool force) {
     strlcpy((char *)at(OFF(version)), LINK_VERSION, 16);
     strlcpy((char *)at(OFF(ssid)), wifi ? WiFi.SSID().c_str() : "", 36);
     strlcpy((char *)at(OFF(ip)), ip.c_str(), 16);
-    strlcpy((char *)at(OFF(ra_user)), ra.user.c_str(), 32);  // ponytail: no clock (the Link keeps no time yet)
+    strlcpy((char *)at(OFF(ra_user)), ra.user.c_str(), 32);
+    struct tm t;
+    if (link_time(t)) {
+        auto bcd = [](int v) { return (uint8_t)((v / 10) << 4 | v % 10); };
+        int year = t.tm_year + 1900;
+        uint8_t now[8] = {bcd(year / 100), bcd(year % 100), (uint8_t)(t.tm_wday << 4 | (t.tm_mon + 1)), bcd(t.tm_mday), bcd(t.tm_hour), bcd(t.tm_min), bcd(t.tm_sec), 1};
+        memcpy(at(OFF(now)), now, sizeof now);
+        strftime((char *)at(OFF(clock)), 8, "%H:%M", &t);
+    }
     UpdateView up = update_view();
     strlcpy((char *)at(OFF(latest)), up.latest.c_str(), 16);
     put32(at(OFF(update)), (up.automatic ? UPDATE_AUTO : 0) | (up.newer ? UPDATE_NEWER : 0));

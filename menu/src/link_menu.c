@@ -129,13 +129,33 @@ static void link_init(void)
 	inited = 1;
 }
 
+// The console's clock from the Link's (NTP), once per power on: SMPC SETTIME. Only between two readings of the
+// pad: pad_read_raw has the SMPC busy with INTBACK from VBlank in until a reading comes back, and it starts the
+// next one at the next VBlank in. Out of VBlank after a reading, the SMPC is ours.
+static int clock_set, pad_got;
+
+static void set_clock(void)
+{
+	volatile u8 *n = (volatile u8 *)mb->now;
+	u8 t[7];
+	for (int i = 0; i < 7; i++) t[i] = n[i];
+	while (SF & 1);
+	SF = 1;
+	IREG0 = t[0], IREG1 = t[1], IREG2 = t[2], IREG3 = t[3], IREG4 = t[4], IREG5 = t[5], IREG6 = t[6];
+	COMREG = 0x16;  // SETTIME
+	while (SF & 1);
+	clock_set = 1;
+}
+
 // The SAROO's pad, and the Link's buttons on top (control.S's vpad, the same words): bit 31 resets.
 int pad_read(void)
 {
+	if (inited && alive && pad_got && !clock_set && mb->now_ok == 1 && !(TVSTAT & 0x0008)) set_clock();
 	int bits = pad_read_raw();
 	if (!inited) return bits;
 	VCALLS = VCALLS + 1;  // the Link sees the menu alive
 	if (bits == -1) return -1;
+	pad_got = 1;
 	u32 b = BUTTONS;
 	if (b & 0x80000000) {
 		BUTTONS = 0;

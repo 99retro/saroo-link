@@ -452,6 +452,10 @@ dialog::backdrop{background:rgba(5,5,8,.8)}
         <div class="acts"><button class="btn"><i></i><span data-t="save">Save</span></button></div>
       </form>
       <p class="note">MQTT: <span id="mqtt-now"></span></p>
+      <form data-post="/clock" id="clock"><input type="hidden" name="offset" id="clock-offset">
+        <p class="note"><span data-t="clock">The Saturn's clock, set by the Link at power on</span>: <span id="clock-now"></span></p>
+        <div class="acts"><button class="btn"><i></i><span data-t="clock-here">Use this device's time zone</span></button></div>
+      </form>
     </section>
 
     <section class="panel wide" id="fw">
@@ -500,6 +504,12 @@ function status(s) {
   last = s;
   const link = s.link, ra = link.ra;
   $("where").textContent = (s.ap ? t("ap") : s.ssid + "  " + link.ip) + "  ·  v" + link.version;
+  const here = -new Date().getTimezoneOffset(), zone = m => "UTC" + (m < 0 ? "−" : "+") + String(Math.floor(Math.abs(m) / 60)).padStart(2, "0") + ":" + String(Math.abs(m) % 60).padStart(2, "0");
+  $("clock-offset").value = here;
+  if (s.clock) {
+    if (s.clock.offset === null && !status.zone_sent) status.zone_sent = fetch("/clock", {method: "POST", body: new URLSearchParams({offset: here})}).catch(() => 0);
+    $("clock-now").textContent = s.clock.offset === null ? t("clock-unset") : (s.clock.now || t("clock-wait")) + "  (" + zone(s.clock.offset) + ")";
+  }
   const up = s.update;
   $("fw").hidden = !up;
   if (up) {

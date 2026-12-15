@@ -189,4 +189,8 @@
 "fw-same": "atualizado (%s é a mais nova)",
 "fw-newer": "saiu a %s",
 "fw-auto": "Instalar versões novas sozinho",
-"fw-note": "As versões novas vêm das releases do projeto no GitHub. O Link procura uma vez por dia e nunca reinicia no meio de um jogo: espera o menu do SAROO. Este é o firmware do próprio Link (o ESP32); os arquivos do SAROO no cartão não são tocados." }
+"fw-note": "As versões novas vêm das releases do projeto no GitHub. O Link procura uma vez por dia e nunca reinicia no meio de um jogo: espera o menu do SAROO. Este é o firmware do próprio Link (o ESP32); os arquivos do SAROO no cartão não são tocados.",
+"clock": "O relógio do Saturn, acertado pelo Link ao ligar",
+"clock-here": "Usar o fuso deste aparelho",
+"clock-unset": "sem fuso ainda",
+"clock-wait": "esperando a hora da rede" }
